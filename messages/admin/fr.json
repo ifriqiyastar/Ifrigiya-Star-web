@@ -2201,7 +2201,22 @@
     "La notification": "La notification",
     "L'e-mail": "L'e-mail",
     "(facultatif)": "(facultatif)",
-    "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime.": "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime."
+    "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime.": "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime.",
+    "Consigner un consentement": "Consigner un consentement",
+    "Consigner le consentement de {0}": "Consigner le consentement de {0}",
+    "A remplir une fois l'accord obtenu du parent ou du tuteur — par telephone, par WhatsApp, par courriel ou sur un document. Votre nom et la date sont enregistres avec le consentement.": "A remplir une fois l'accord obtenu du parent ou du tuteur — par telephone, par WhatsApp, par courriel ou sur un document. Votre nom et la date sont enregistres avec le consentement.",
+    "Nom du representant": "Nom du representant",
+    "Lien avec le joueur": "Lien avec le joueur",
+    "mere, pere, tuteur legal": "mere, pere, tuteur legal",
+    "Courriel": "Courriel",
+    "Accord recueilli par": "Accord recueilli par",
+    "Choisir le moyen": "Choisir le moyen",
+    "Enregistrer le consentement": "Enregistrer le consentement",
+    "Recueilli par": "Recueilli par",
+    "Le nom du representant legal est obligatoire.": "Le nom du representant legal est obligatoire.",
+    "Enregistrement du consentement indisponible": "Enregistrement du consentement indisponible",
+    "Le consentement n'a pas ete enregistre.": "Le consentement n'a pas ete enregistre.",
+    "Consentement de {0} enregistre. Le dossier peut maintenant etre valide.": "Consentement de {0} enregistre. Le dossier peut maintenant etre valide."
   },
   "validations": {
     "metaTitle": "Validations",

@@ -32,7 +32,7 @@ import { PlayerDossier } from "@/components/admin/validation-dossier";
 import { QueueError, ValidationFilter, ValidationMetrics, ValidationNotes } from "@/components/admin/validations/pieces";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { bulkValidatePlayers, setPlayerStatus } from "@/lib/actions/users";
+import { bulkValidatePlayers, recordGuardianConsent, setPlayerStatus } from "@/lib/actions/users";
 import { requirePermission } from "@/lib/auth";
 import { ageFromBirthDate } from "@/lib/format";
 import { getAdminI18n } from "@/lib/i18n/admin";
@@ -47,6 +47,33 @@ import type { ClubHistoryRow, GuardianRow, IdentityRow } from "@/components/admi
 export async function generateMetadata(): Promise<Metadata> {
   const i18n = await getAdminI18n();
   return { title: i18n.t("Profils joueurs") };
+}
+
+/** Les colonnes du representant legal, moins celle que 0134 ajoute. */
+const GUARDIAN_COLUMNS =
+  "id, player_id, full_name, relationship, email, phone, id_document_storage_path, consent_document_storage_path, consent_given, consent_given_at, status";
+
+/**
+ * Le dossier du representant legal, avec le canal de recueil **s'il existe**.
+ *
+ * ⚠️ `legal_guardians.consent_channel` arrive avec la migration mobile `0134`,
+ * qui n'est pas forcement appliquee sur le projet vise. La demander sans filet
+ * ferait repondre `42703` a toute la requete : l'ecran perdrait le representant
+ * legal en entier — nom, consentement, pieces — pour une colonne de
+ * tracabilite. On degrade donc comme ailleurs dans ce depot : la colonne
+ * disparait, le bloc reste.
+ */
+async function fetchGuardians(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ids: string[],
+) {
+  const withChannel = await supabase
+    .from("legal_guardians")
+    .select(`${GUARDIAN_COLUMNS}, consent_channel`)
+    .in("player_id", ids);
+  if (!withChannel.error) return withChannel;
+  if (withChannel.error.code !== "42703") return withChannel;
+  return supabase.from("legal_guardians").select(GUARDIAN_COLUMNS).in("player_id", ids);
 }
 
 export default async function ValidationsPlayersPage({
@@ -171,12 +198,7 @@ async function PlayersQueue({
         .in("player_id", ids),
       // §4.2 : un mineur ne se valide pas sans le consentement d'un
       // representant legal. L'ecran ne le montrait nulle part.
-      supabase
-        .from("legal_guardians")
-        .select(
-          "id, player_id, full_name, relationship, email, phone, id_document_storage_path, consent_document_storage_path, consent_given, consent_given_at, status",
-        )
-        .in("player_id", ids),
+      fetchGuardians(supabase, ids),
       supabase
         .from("player_club_history")
         .select("id, player_id, club_name, start_date, end_date")
@@ -535,6 +557,9 @@ async function PlayersQueue({
               profile={activeProfile}
               identity={activeKyc as IdentityRow | undefined}
               guardian={activeGuardian}
+              /* ⚠️ Liee ici, et passee en prop : un composant client ne peut
+                 pas importer `lib/actions/*` (il tirerait `server-only`). */
+              recordConsent={recordGuardianConsent.bind(null, active.id)}
               clubs={clubsByPlayer.get(active.id) ?? []}
               mediaCounts={{
                 videos: videosByPlayer.get(active.id) ?? 0,

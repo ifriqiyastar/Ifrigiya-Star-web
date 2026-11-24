@@ -2201,7 +2201,22 @@
     "La notification": "The notification",
     "L'e-mail": "The email",
     "(facultatif)": "(optional)",
-    "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime.": "This slot used to receive the text written at send time. Broadcasts no longer bring any: it renders nothing, and can be removed."
+    "Cet emplacement recevait le texte ecrit a l'envoi. Les diffusions n'en apportent plus : il ne rend rien, et peut etre supprime.": "This slot used to receive the text written at send time. Broadcasts no longer bring any: it renders nothing, and can be removed.",
+    "Consigner un consentement": "Record a consent",
+    "Consigner le consentement de {0}": "Record {0}'s consent",
+    "A remplir une fois l'accord obtenu du parent ou du tuteur — par telephone, par WhatsApp, par courriel ou sur un document. Votre nom et la date sont enregistres avec le consentement.": "Fill this in once the parent or guardian has agreed — by phone, WhatsApp, email or on a document. Your name and the date are stored alongside the consent.",
+    "Nom du representant": "Representative's name",
+    "Lien avec le joueur": "Relationship to the player",
+    "mere, pere, tuteur legal": "mother, father, legal guardian",
+    "Courriel": "Email",
+    "Accord recueilli par": "Agreement obtained by",
+    "Choisir le moyen": "Choose the channel",
+    "Enregistrer le consentement": "Save the consent",
+    "Recueilli par": "Obtained by",
+    "Le nom du representant legal est obligatoire.": "The legal representative's name is required.",
+    "Enregistrement du consentement indisponible": "Recording the consent is unavailable",
+    "Le consentement n'a pas ete enregistre.": "The consent was not recorded.",
+    "Consentement de {0} enregistre. Le dossier peut maintenant etre valide.": "{0}'s consent recorded. The dossier can now be approved."
   },
   "validations": {
     "metaTitle": "Validations",

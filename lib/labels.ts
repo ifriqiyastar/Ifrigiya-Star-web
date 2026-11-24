@@ -36,6 +36,15 @@ export type PlayerProfileStatus =
 export type ProfessionalVerificationStatus = PlayerProfileStatus;
 export type IdentityVerificationStatus = "non_soumis" | "en_attente" | "valide" | "refuse";
 export type DocumentStatus = "en_attente" | "valide" | "refuse";
+/** Valeurs acceptees par `legal_guardians.consent_channel` (mobile 0134). */
+export type GuardianConsentChannel =
+  | "email"
+  | "telephone"
+  | "whatsapp"
+  | "papier"
+  | "en_personne"
+  | "autre";
+
 export type ProfessionalType = "recruteur" | "club" | "academie" | "agent";
 export type PlayerLevel = "amateur" | "semi_professionnel" | "professionnel";
 export type FootPreference = "gauche" | "droit" | "ambidextre";
@@ -120,6 +129,28 @@ export const DOCUMENT_STATUS: Spec<DocumentStatus> = {
   en_attente: { fr: "En attente", en: "Pending", tone: "warning" },
   valide: { fr: "Valide", en: "Approved", tone: "success" },
   refuse: { fr: "Refuse", en: "Rejected", tone: "danger" },
+};
+
+/**
+ * Par quel canal le consentement d'un representant legal est arrive
+ * (migration mobile 0134, colonne `legal_guardians.consent_channel`).
+ *
+ * ⚠️ Ce n'est pas un enum Postgres mais un `text` + `check` — un membre d'enum
+ * ne peut pas servir dans la transaction qui le cree, ce qui aurait impose de
+ * jouer la migration en deux fois pour une colonne de tracabilite. Les cles
+ * n'en restent pas moins **les valeurs stockees**, et ne se traduisent pas.
+ *
+ * ⚠️ Tonalite `neutral` partout, deliberement : aucun canal n'est « mieux »
+ * qu'un autre, c'est la diligence de qui consigne qui compte. Une pastille
+ * verte sur « papier » laisserait croire a une verification.
+ */
+export const GUARDIAN_CONSENT_CHANNEL: Spec<GuardianConsentChannel> = {
+  email: { fr: "Courriel", en: "Email", tone: "neutral" },
+  telephone: { fr: "Telephone", en: "Phone call", tone: "neutral" },
+  whatsapp: { fr: "WhatsApp", en: "WhatsApp", tone: "neutral" },
+  papier: { fr: "Document papier", en: "Paper document", tone: "neutral" },
+  en_personne: { fr: "En personne", en: "In person", tone: "neutral" },
+  autre: { fr: "Autre", en: "Other", tone: "neutral" },
 };
 
 export const PROFESSIONAL_TYPE: Spec<ProfessionalType> = {

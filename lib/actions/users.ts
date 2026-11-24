@@ -142,6 +142,93 @@ export async function setPlayerStatus(
 }
 
 /**
+ * Consigner le consentement d'un representant legal (§4.2).
+ *
+ * ⚠️⚠️ CE GESTE DEBLOQUE UN DOSSIER QUI, SANS LUI, N'A AUCUNE SORTIE. La base
+ * refuse de passer un compte de mineur en « valide » sans consentement
+ * enregistre — regle du schema d'origine, et exigence des regles 1.3 / 5.1.4 de
+ * l'App Store. Mais **personne ne pouvait ecrire cette ligne** : l'application
+ * mobile n'a aucun ecran de representant legal, cet ecran-ci ne faisait que la
+ * LIRE, et la policy d'insertion n'ouvre la table qu'au joueur lui-meme. Un
+ * administrateur cliquait « Approuver », la base refusait, et le compte restait
+ * bloque pour toujours.
+ *
+ * Le parcours reel, arbitre avec le client le 2026-11-24 : l'administration
+ * voit le mineur dans la file, le contacte, demande la piece d'identite d'un
+ * parent et son accord, puis l'enregistre ici. Le consentement arrive donc par
+ * telephone, par WhatsApp ou par courriel — d'ou le canal, qui n'est pas
+ * decoratif : c'est lui qui dit par quel moyen l'accord a ete recueilli.
+ *
+ * ⚠️ Une RPC `security definer`, et non une policy d'insertion : une policy
+ * laisserait poser le consentement sans dire QUI l'a consigne ni COMMENT, et
+ * c'est exactement cette trace qui distingue un accord recueilli d'une case
+ * cochee. La base impose donc le seul chemin trace.
+ *
+ * ⚠️ Rappelee avec le meme nom, elle met a jour au lieu d'ajouter un second
+ * representant : deux clics ne font pas deux meres.
+ */
+export async function recordGuardianConsent(
+  playerId: string,
+  input: {
+    fullName: string;
+    relationship?: string;
+    email?: string;
+    phone?: string;
+    channel?: string;
+  },
+): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+
+  await requirePermission("verifications.review");
+
+  const fullName = input.fullName.trim();
+  // Le meme refus existe dans la base ; on evite l'aller-retour, et le message
+  // est ici dans la langue de l'ecran.
+  if (!fullName) return fail(i18n.t("Le nom du representant legal est obligatoire."));
+
+  const supabase = await createClient();
+  const trimmed = (value?: string) => {
+    const out = value?.trim();
+    return out ? out : null;
+  };
+
+  const { data, error } = await supabase.rpc("record_guardian_consent", {
+    p_player_id: playerId,
+    p_full_name: fullName,
+    p_relationship: trimmed(input.relationship),
+    p_email: trimmed(input.email),
+    p_phone: trimmed(input.phone),
+    p_channel: input.channel || "autre",
+  });
+
+  if (error) {
+    return fail(
+      makeErrors(i18n.locale).describeRpcError(
+        error,
+        "record_guardian_consent",
+        i18n.t("Enregistrement du consentement indisponible"),
+      ),
+    );
+  }
+  // ⚠️ La RPC rend l'identifiant de la ligne ecrite. `null` signifierait
+  // qu'elle n'a rien ecrit — le piege du `.select()` manquant, transpose a un
+  // appel de fonction : sans ce controle, l'ecran annoncerait « consentement
+  // enregistre » sur un dossier inchange.
+  if (!data) return fail(i18n.t("Le consentement n'a pas ete enregistre."));
+
+  await logAdminAction("guardian_consent_recorded", "player_profile", playerId, {
+    guardian_id: data,
+    channel: input.channel || "autre",
+  });
+  REFRESH();
+  return ok(
+    i18n.t("Consentement de {0} enregistre. Le dossier peut maintenant etre valide.", {
+      "0": fullName,
+    }),
+  );
+}
+
+/**
  * Validation groupee de plusieurs profils joueurs (« Validation groupee » des
  * maquettes).
  *

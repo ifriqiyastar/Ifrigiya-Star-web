@@ -83,6 +83,62 @@ valeur que la table connait.
   moderation), le champ de recherche ne descend pas sous 206 px, et sous
   1024 px le `<select>` passe a la ligne au lieu d'ecraser la recherche.
 
+## A minor's dossier had no exit at all (Nov 2026)
+
+The schema refuses to move a minor's `player_profiles.status` to `valide`
+without a consenting row in `legal_guardians` — a trigger from the original
+schema, and the App Store's 1.3 / 5.1.4 rules depend on it. The rule was right.
+**Nothing could feed it.**
+
+| consumer | what it did |
+|---|---|
+| the Expo app | nothing — `grep guardian src/` returns one translation string and one length limit |
+| this screen | **read** `legal_guardians` and showed a red warning when it was empty |
+| RLS | `legal_guardians_insert_own` opens INSERT **to the player only**; there is a `legal_guardians_admin_update`, and **no `admin_insert`** |
+
+So an administrator clicked "Approuver", Postgres raised its French sentence,
+and the account stayed blocked forever. ⚠️ It is also a **Guideline 2.1 (App
+Completeness)** risk: an Apple reviewer who registers with a minor's birth date
+lands exactly there.
+
+**Client decision, 2026-11-24: the administration records the consent.** That is
+the real workflow — it sees the minor in the queue, contacts them, asks for a
+parent's ID and agreement, and enters it. The consent therefore arrives by
+phone, WhatsApp or email, outside the app.
+
+- The gesture is mobile migration **`0134`**'s `record_guardian_consent()`, a
+  `security definer` RPC — ⚠️ **not** an `admin_insert` policy. A policy would
+  let the consent be written without saying **who** recorded it or **how**, and
+  that trace is the whole difference between an agreement obtained and a box
+  ticked. The RPC stamps `reviewed_by`, `reviewed_at` and `consent_channel`
+  itself.
+- ⚠️ `consent_channel` is **selected with a fallback** (`fetchGuardians()` in the
+  page): the column ships with `0134`, which a given project may not have
+  applied. Asking for it unguarded makes the whole query answer `42703` and the
+  screen loses the legal representative entirely — name, consent, documents —
+  over one traceability column. Same degrade-open rule as the moderation
+  columns and the avatar lookups.
+- ⚠️ The dialog lives in the **rail**, not in a modal. `DossierRail` is an
+  `<aside>` precisely because the dossier left `DetailDialog`; a dialog inside a
+  dialog fights over focus and Escape.
+- ⚠️ The four `hint`s the RPC raises are registered in `BUSINESS_RULE_EN`, and
+  `forbidden` carries SQLSTATE **42501** — the same as a real RLS refusal.
+  Without the hint, a plain permission error would print the long "missing
+  policy" explanation and send the reader hunting in the wrong place.
+  `record_guardian_consent` is also in `RPC_MIGRATIONS`, which matters more here
+  than elsewhere: **at the time of writing the migration is not applied**, so
+  the screen's job is to name the file to apply.
+
+Measured: `npm run build` (the type check) and `npm test` green, plus
+`tests/guardian-consent.test.cjs` — five assertions on the real transpiled
+`result.ts`, **verified by mutation**: removing the `forbidden` hint makes two
+fall (the screen reverts to the RLS tirade), removing the registry entry makes
+the migration name disappear, and the positive witness — a *real* RLS refusal
+keeping its full explanation — stays green throughout.
+
+⚠️ **Not exercised at runtime.** No admin session has submitted this form, and
+it cannot succeed until `0134` is applied to the project.
+
 ## Seeing what has been validated (Sept 2026)
 
 Asked as "why don't we see things we have validated in moderation". Because

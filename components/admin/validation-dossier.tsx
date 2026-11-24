@@ -13,9 +13,15 @@ import {
 
 import { DefinitionList, type DefinitionItem } from "@/components/admin/definition-list";
 import { DocumentFrame, DocumentLink } from "@/components/admin/document-frame";
+import {
+  GuardianConsentDialog,
+  type GuardianConsentInput,
+} from "@/components/admin/guardian-consent-dialog";
 import { StatusPill } from "@/components/admin/status-pill";
+import { Button } from "@/components/ui/button";
+import type { ActionResult } from "@/lib/actions/result";
 import { ageFromBirthDate } from "@/lib/format";
-import { ACCOUNT_STATUS, DOCUMENT_STATUS, FOOT_PREFERENCE, IDENTITY_STATUS, PLAYER_LEVEL, PROFESSIONAL_TYPE } from "@/lib/labels";
+import { ACCOUNT_STATUS, DOCUMENT_STATUS, FOOT_PREFERENCE, GUARDIAN_CONSENT_CHANNEL, IDENTITY_STATUS, PLAYER_LEVEL, PROFESSIONAL_TYPE } from "@/lib/labels";
 import { displayName, type ProfileSummary } from "@/lib/queries/profiles";
 import { privateStorageUrl } from "@/lib/supabase/config";
 
@@ -99,6 +105,48 @@ async function AccountHeader({
 const orDash = (value: React.ReactNode) =>
   value === null || value === undefined || value === "" ? "—" : value;
 
+/**
+ * Le declencheur du formulaire de consentement.
+ *
+ * Composant **serveur** : c'est lui qui lit `getAdminI18n()` et passe les
+ * libelles au dialogue, qui est client (il tient l'etat du formulaire et ne
+ * peut donc pas lire `lib/i18n/admin.ts`, qui tire `server-only`).
+ */
+async function RecordConsentButton({
+  action,
+  defaultName,
+}: {
+  action: (input: GuardianConsentInput) => Promise<ActionResult>;
+  defaultName?: string;
+}) {
+  const i18n = await getAdminI18n();
+  return (
+    <GuardianConsentDialog
+      action={action}
+      trigger={
+        <Button size="sm" variant="outline">
+          {defaultName
+            ? i18n.t("Consigner le consentement de {0}", { "0": defaultName })
+            : i18n.t("Consigner un consentement")}
+        </Button>
+      }
+      title={i18n.t("Consentement du representant legal")}
+      description={i18n.t("A remplir une fois l'accord obtenu du parent ou du tuteur — par telephone, par WhatsApp, par courriel ou sur un document. Votre nom et la date sont enregistres avec le consentement.")}
+      channels={i18n.labels.options(GUARDIAN_CONSENT_CHANNEL)}
+      labels={{
+        fullName: i18n.t("Nom du representant"),
+        relationship: i18n.t("Lien avec le joueur"),
+        relationshipPlaceholder: i18n.t("mere, pere, tuteur legal"),
+        email: i18n.t("Courriel"),
+        phone: i18n.t("Telephone"),
+        channel: i18n.t("Accord recueilli par"),
+        channelPlaceholder: i18n.t("Choisir le moyen"),
+      }}
+      submitLabel={i18n.t("Enregistrer le consentement")}
+    />
+  );
+}
+
 /* ----------------------------------------------------------------- joueurs */
 
 export type GuardianRow = {
@@ -112,6 +160,8 @@ export type GuardianRow = {
   consent_document_storage_path: string | null;
   consent_given: boolean;
   consent_given_at: string | null;
+  /** Mobile `0134`. `undefined` quand la migration n'est pas appliquee. */
+  consent_channel?: string | null;
   status: string;
 };
 
@@ -142,6 +192,7 @@ export async function PlayerDossier({
   guardian,
   clubs,
   mediaCounts,
+  recordConsent,
 }: {
   player: Record<string, string | number | boolean | null>;
   profile?: ProfileSummary;
@@ -149,6 +200,11 @@ export async function PlayerDossier({
   guardian?: GuardianRow;
   clubs: ClubHistoryRow[];
   mediaCounts: { videos: number; photos: number };
+  /**
+   * Consigner le consentement d'un representant legal, deja liee au joueur.
+   * Absente la ou le dossier est lu sans pouvoir agir.
+   */
+  recordConsent?: (input: GuardianConsentInput) => Promise<ActionResult>;
 }) {
   const i18n = await getAdminI18n();
 
@@ -280,8 +336,16 @@ export async function PlayerDossier({
       {isMinor ? (
         <Section title={i18n.t("Representant legal (§4.2)")}>
           {!guardian ? (
-            <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-              {i18n.t("Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.")}</p>
+            <div className="space-y-2">
+              <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+                {i18n.t("Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.")}</p>
+              {/* ⚠️⚠️ SANS CE BOUTON, LE DOSSIER N'A AUCUNE SORTIE. La base
+                  refuse la validation d'un compte de mineur sans consentement,
+                  l'application mobile ne le recueille nulle part, et cet ecran
+                  ne faisait que le lire : « Approuver » echouait, et le compte
+                  restait bloque pour toujours. */}
+              {recordConsent ? <RecordConsentButton action={recordConsent} /> : null}
+            </div>
           ) : (
             <div className="space-y-2">
               <DefinitionList
@@ -309,8 +373,28 @@ export async function PlayerDossier({
                       </StatusPill>
                     ),
                   },
+                  // Par quel moyen l'accord a ete recueilli (mobile 0134). La
+                  // ligne ne s'affiche que si la colonne existe ET porte une
+                  // valeur : un consentement anterieur a 0134 n'en a pas, et
+                  // afficher « Autre » a sa place inventerait un canal.
+                  ...(guardian.consent_channel
+                    ? [
+                        {
+                          label: i18n.t("Recueilli par"),
+                          value: i18n.labels.label(
+                            GUARDIAN_CONSENT_CHANNEL,
+                            guardian.consent_channel,
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
+              {/* Le consentement existe mais n'est pas donne : c'est le cas
+                  d'une ligne deposee sans accord. Le geste reste offert. */}
+              {!guardian.consent_given && recordConsent ? (
+                <RecordConsentButton action={recordConsent} defaultName={guardian.full_name} />
+              ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 <DocumentLink
                   url={privateStorageUrl("guardian-documents", guardian.id_document_storage_path)}

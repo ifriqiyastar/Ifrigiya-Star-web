@@ -35,6 +35,14 @@ const BUSINESS_RULE_EN: Record<string, string> = {
   // AUSSI l'ecriture directe de ce depot dans `scout_day_registrations`.
   unpaid_registration:
     "This player has not settled their registration: attendance cannot be marked.",
+  // Migration mobile 0134 : l'administration consigne le consentement d'un
+  // representant legal. `forbidden` porte le SQLSTATE 42501 comme un vrai refus
+  // RLS — sans ce `hint`, l'ecran afficherait la longue explication « policy
+  // manquante » pour un simple defaut de permission.
+  forbidden: "This action is reserved for administrators.",
+  guardian_name_required: "The legal representative's name is required.",
+  player_missing: "This player profile no longer exists.",
+  unknown_channel: "Unknown channel for recording the consent.",
 };
 
 /**
@@ -51,6 +59,12 @@ const RPC_MIGRATIONS: Record<string, string> = {
   admin_request_account_deletion: "0044_admin_account_state.sql",
   admin_set_content_hidden: "0042_admin_hide_content.sql",
   admin_broadcast_notification: "0046_admin_broadcast_notification.sql",
+  // ⚠️ Celle-ci compte plus que les autres : au 2026-11-24 la migration est
+  // ECRITE et EPROUVEE sur base locale, mais **pas appliquee**. Sans cette
+  // ligne, l'ecran de validation annoncerait « fonction introuvable dans le
+  // cache du schema » a un administrateur qui n'a aucun moyen de deviner
+  // laquelle appliquer.
+  record_guardian_consent: "0134_admin_records_guardian_consent.sql",
 };
 
 /** Vrai quand Postgres ne connait pas la fonction appelee. */
