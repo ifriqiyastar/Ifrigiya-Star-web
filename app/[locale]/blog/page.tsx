@@ -297,7 +297,7 @@ function PostCard({
             </p>
           ) : null}
           <span className="mt-auto inline-flex items-center gap-1.5 pt-2 text-xs font-bold text-(--site-accent)">
-            Lire l'article
+            Lire l&apos;article
             <ArrowRightIcon className="size-3.5 transition-transform group-hover:translate-x-1 rtl:-scale-x-100" aria-hidden />
           </span>
         </div>
