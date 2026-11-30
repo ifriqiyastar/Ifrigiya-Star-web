@@ -34,12 +34,14 @@ export type GuardianConsentInput = {
 /**
  * Consigner le consentement d'un representant legal, pour un compte de mineur.
  *
- * ⚠️⚠️ SANS CE FORMULAIRE, LE DOSSIER N'A AUCUNE SORTIE. La base refuse de
- * valider un compte de mineur sans consentement enregistre, l'application
- * mobile ne le recueille nulle part, et cet ecran ne faisait que le LIRE :
- * l'administrateur cliquait « Approuver », la base refusait, et le compte
- * restait bloque. Le consentement arrive par telephone, par WhatsApp ou par
- * courriel — c'est ici qu'on le consigne.
+ * ⚠️ CE FORMULAIRE N'EST PLUS UN PEAGE — il reste le seul chemin. Jusqu'a la
+ * migration 0135 (decision client du 2026-11-30), la base REFUSAIT de valider
+ * un compte de mineur sans consentement enregistre : sans ce formulaire, le
+ * dossier n'avait aucune sortie. Le trigger est desormais desarme et
+ * l'administration valide ces comptes directement. Consigner le consentement
+ * reste possible, et recommande : c'est la seule trace de ce qui a ete
+ * recueilli. Il arrive par telephone, par WhatsApp ou par courriel — c'est ici
+ * qu'on l'enregistre.
  *
  * ⚠️ Le canal n'est pas decoratif : il dit par quel moyen l'accord a ete
  * recueilli, et c'est — avec le nom de l'administrateur, pose par la base — ce

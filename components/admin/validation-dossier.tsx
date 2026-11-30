@@ -337,13 +337,21 @@ export async function PlayerDossier({
         <Section title={i18n.t("Representant legal (§4.2)")}>
           {!guardian ? (
             <div className="space-y-2">
-              <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-                {i18n.t("Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.")}</p>
-              {/* ⚠️⚠️ SANS CE BOUTON, LE DOSSIER N'A AUCUNE SORTIE. La base
-                  refuse la validation d'un compte de mineur sans consentement,
-                  l'application mobile ne le recueille nulle part, et cet ecran
-                  ne faisait que le lire : « Approuver » echouait, et le compte
-                  restait bloque pour toujours. */}
+              {/* ⚠️⚠️ CETTE PHRASE A CHANGE DE SENS, ET LE TON AVEC ELLE
+                  (migration 0135, decision client du 2026-11-30). Elle
+                  annoncait « requis avant toute validation » : c'etait vrai —
+                  le trigger check_minor_requires_guardian() refusait l'UPDATE
+                  en nommant cette regle — et ca ne l'est plus. La garder
+                  annoncerait un refus qui n'arrivera jamais, et un
+                  administrateur renoncerait a un geste que la base accepte
+                  desormais. D'ou « warning » et non « destructive ». */}
+              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-400">
+                {i18n.t("Compte mineur sans representant legal declare. La validation reste possible ; consigner le consentement est recommande, c'est la seule trace de ce qui a ete recueilli.")}</p>
+              {/* ⚠️ Le bouton RESTE : 0135 a retire le peage, pas le chemin.
+                  record_guardian_consent() pose qui a consigne, quand et par
+                  quel canal — ce qui distingue « un parent a consenti » d'une
+                  case cochee. Il n'est simplement plus la seule sortie du
+                  dossier. */}
               {recordConsent ? <RecordConsentButton action={recordConsent} /> : null}
             </div>
           ) : (

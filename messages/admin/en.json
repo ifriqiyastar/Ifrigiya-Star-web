@@ -1848,7 +1848,7 @@
     "Aucun dossier d'identite depose. Valider le profil ouvre l'acces a l'application sans qu'aucune piece n'ait ete verifiee.": "No identity documents submitted. Approving the profile grants app access without any document having been verified.",
     "Motif de refus :": "Rejection reason:",
     "Representant legal (§4.2)": "Legal guardian (§4.2)",
-    "Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.": "Minor account with no legal guardian declared. Guardian consent is required before approval.",
+    "Compte mineur sans representant legal declare. La validation reste possible ; consigner le consentement est recommande, c'est la seule trace de ce qui a ete recueilli.": "Minor account with no legal guardian declared. Approval is still possible; recording the consent is recommended, as it is the only record of what was collected.",
     "Representant": "Guardian",
     "Lien": "Relationship",
     "Donne le": "Given on",
@@ -2216,7 +2216,7 @@
     "Le nom du representant legal est obligatoire.": "The legal representative's name is required.",
     "Enregistrement du consentement indisponible": "Recording the consent is unavailable",
     "Le consentement n'a pas ete enregistre.": "The consent was not recorded.",
-    "Consentement de {0} enregistre. Le dossier peut maintenant etre valide.": "{0}'s consent recorded. The dossier can now be approved."
+    "Consentement de {0} enregistre.": "{0}'s consent recorded."
   },
   "validations": {
     "metaTitle": "Validations",

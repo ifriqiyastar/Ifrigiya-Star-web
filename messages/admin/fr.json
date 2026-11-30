@@ -1848,7 +1848,7 @@
     "Aucun dossier d'identite depose. Valider le profil ouvre l'acces a l'application sans qu'aucune piece n'ait ete verifiee.": "Aucun dossier d'identite depose. Valider le profil ouvre l'acces a l'application sans qu'aucune piece n'ait ete verifiee.",
     "Motif de refus :": "Motif de refus :",
     "Representant legal (§4.2)": "Representant legal (§4.2)",
-    "Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.": "Compte mineur sans representant legal declare. Le consentement d'un representant est requis avant toute validation.",
+    "Compte mineur sans representant legal declare. La validation reste possible ; consigner le consentement est recommande, c'est la seule trace de ce qui a ete recueilli.": "Compte mineur sans representant legal declare. La validation reste possible ; consigner le consentement est recommande, c'est la seule trace de ce qui a ete recueilli.",
     "Representant": "Representant",
     "Lien": "Lien",
     "Donne le": "Donne le",
@@ -2216,7 +2216,7 @@
     "Le nom du representant legal est obligatoire.": "Le nom du representant legal est obligatoire.",
     "Enregistrement du consentement indisponible": "Enregistrement du consentement indisponible",
     "Le consentement n'a pas ete enregistre.": "Le consentement n'a pas ete enregistre.",
-    "Consentement de {0} enregistre. Le dossier peut maintenant etre valide.": "Consentement de {0} enregistre. Le dossier peut maintenant etre valide."
+    "Consentement de {0} enregistre.": "Consentement de {0} enregistre."
   },
   "validations": {
     "metaTitle": "Validations",

@@ -525,11 +525,16 @@ async function PlayersQueue({
                     : activeGuardian?.consent_given
                       ? i18n.t("Recu")
                       : i18n.t("Manquant"),
+                  // ⚠️ « warning » et non « danger » depuis la migration 0135
+                  // (decision client du 2026-11-30) : le consentement manquant
+                  // n'empeche plus la validation. Le rouge annoncait un refus
+                  // de la base qui n'arrivera plus — il faisait renoncer a un
+                  // geste desormais autorise.
                   tone: !activeProfile?.is_minor
                     ? "neutral"
                     : activeGuardian?.consent_given
                       ? "success"
-                      : "danger",
+                      : "warning",
                 },
                 {
                   label: i18n.t("Historique de club"),

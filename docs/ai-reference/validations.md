@@ -85,6 +85,17 @@ valeur que la table connait.
 
 ## A minor's dossier had no exit at all (Nov 2026)
 
+> ⚠️⚠️ **SUPERSEDED IN PART, 2026-11-30 — mobile migration `0135`.** The client
+> decided the administration must be able to approve minor accounts outright.
+> `trg_check_minor_requires_guardian` is **disarmed**, so nothing below about a
+> *blocked* dossier is still true. What stayed: `record_guardian_consent()`
+> (0134) is still the only traced path and is still recommended, so the rest of
+> this section remains the reference for how it works. The screen's red banner
+> became amber, and the ComplianceList verdict went from `danger` to `warning`.
+> ⚠️ What `0135` did **not** touch, and must not be read as gone: the 16-year
+> floor (`0133`) and the no-direct-messaging rule between a professional and a
+> minor (`0132`). Those are what answer App Store 1.3 / 5.1.4.
+
 The schema refuses to move a minor's `player_profiles.status` to `valide`
 without a consenting row in `legal_guardians` — a trigger from the original
 schema, and the App Store's 1.3 / 5.1.4 rules depend on it. The rule was right.

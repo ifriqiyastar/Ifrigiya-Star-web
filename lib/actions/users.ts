@@ -144,14 +144,21 @@ export async function setPlayerStatus(
 /**
  * Consigner le consentement d'un representant legal (§4.2).
  *
- * ⚠️⚠️ CE GESTE DEBLOQUE UN DOSSIER QUI, SANS LUI, N'A AUCUNE SORTIE. La base
- * refuse de passer un compte de mineur en « valide » sans consentement
- * enregistre — regle du schema d'origine, et exigence des regles 1.3 / 5.1.4 de
- * l'App Store. Mais **personne ne pouvait ecrire cette ligne** : l'application
- * mobile n'a aucun ecran de representant legal, cet ecran-ci ne faisait que la
- * LIRE, et la policy d'insertion n'ouvre la table qu'au joueur lui-meme. Un
- * administrateur cliquait « Approuver », la base refusait, et le compte restait
- * bloque pour toujours.
+ * ⚠️⚠️ CE GESTE A CESSE D'ETRE OBLIGATOIRE LE 2026-11-30 (migration mobile
+ * 0135, decision client). Jusque-la, la base REFUSAIT de passer un compte de
+ * mineur en « valide » sans consentement enregistre, et personne ne pouvait
+ * ecrire cette ligne : l'app mobile n'a aucun ecran de representant legal,
+ * cet ecran-ci ne faisait que la LIRE, et la policy d'insertion n'ouvre la
+ * table qu'au joueur lui-meme. L'administrateur cliquait « Approuver », la
+ * base refusait, et le compte restait bloque pour toujours. Le trigger
+ * `check_minor_requires_guardian()` est desormais desarme : l'administration
+ * valide ces comptes directement.
+ *
+ * ⚠️ CE QUI N'A PAS BOUGE, et qu'il ne faut pas emporter avec : le plancher
+ * de 16 ans (0133) et l'interdiction de messagerie professionnel ↔ mineur
+ * (0132, regles 1.3 / 5.1.4 de l'App Store) restent appliques cote serveur.
+ * Ce geste-ci reste le SEUL chemin trace pour consigner un consentement, et
+ * reste recommande : c'est la seule preuve de ce qui a ete recueilli.
  *
  * Le parcours reel, arbitre avec le client le 2026-11-24 : l'administration
  * voit le mineur dans la file, le contacte, demande la piece d'identite d'un
@@ -222,7 +229,9 @@ export async function recordGuardianConsent(
   });
   REFRESH();
   return ok(
-    i18n.t("Consentement de {0} enregistre. Le dossier peut maintenant etre valide.", {
+    // ⚠️ Plus de « peut MAINTENANT etre valide » : depuis 0135 le dossier
+    // pouvait deja l'etre, et la phrase laisserait croire a un deblocage.
+    i18n.t("Consentement de {0} enregistre.", {
       "0": fullName,
     }),
   );
