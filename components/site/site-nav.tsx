@@ -143,9 +143,9 @@ export function SiteNav() {
   // ⚠️ La fiche du systeme, et non la section de la page. Le bouton renvoyait
   // vers `#telecharger` sur les deux systemes : sur Android il faisait donc
   // defiler jusqu'aux badges au lieu d'ouvrir le Play Store, soit un geste de
-  // plus pour la seule chose que ce bouton promet. Il ne retombe sur la
-  // section que faute de fiche — sur un iPhone aujourd'hui — ou l'y envoyer
-  // au moins lui montre l'etat des deux stores.
+  // plus pour la seule chose que ce bouton promet. Les deux fiches etant
+  // publiees, il ne retombe plus sur la section que depuis un ordinateur, ou
+  // aucune fiche ne s'impose et ou les badges laissent choisir.
   const fiche = ficheDuSysteme(os);
   const [qrOpen, setQrOpen] = React.useState(false);
   const [qrUrl, setQrUrl] = React.useState("");

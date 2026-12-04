@@ -4,12 +4,12 @@
  * scanne le QR de l'entete). Une adresse `null` laisse son badge en bouton
  * desactive qui dit son etat, et n'envoie ce systeme-la nulle part.
  *
- * Etat en octobre 2026 : **Google Play est publie, l'App Store ne l'est pas.**
- * Un iPhone voit donc un badge Apple desactive et le scan du QR le laisse sur
- * la page — le seul etat honnete tant qu'il n'y a nulle part ou l'envoyer.
+ * Etat en decembre 2026 : **les deux fiches sont publiees.** Chaque badge est
+ * donc un vrai lien, et le QR de l'entete encode de nouveau la page, qui
+ * redirige le telephone qui l'a scanne vers la fiche de son systeme.
  *
- * ⚠️ **L'ADRESSE DE GOOGLE PLAY EST ECRITE ICI, PAS SEULEMENT DANS
- * L'ENVIRONNEMENT.** Elle ne l'a d'abord ete que dans `.env`, qui est ignore
+ * ⚠️ **LES DEUX ADRESSES SONT ECRITES ICI, PAS SEULEMENT DANS
+ * L'ENVIRONNEMENT.** Google Play ne l'a d'abord ete que dans `.env`, ignore
  * par git : le deploiement suivant a rebati la page sans elle et remis les
  * deux badges en boutons desactives, EN LIGNE, sans que rien echoue — une
  * variable absente est exactement l'etat « pas encore publie ». Cette adresse
@@ -30,8 +30,19 @@
  */
 const PLAY_STORE_PUBLIE = "https://play.google.com/store/apps/details?id=com.ifriqiyastar.app";
 
-/** Pas de fiche iOS a ce jour : aucun defaut, donc le badge reste desactive. */
-export const APP_STORE_URL = process.env.NEXT_PUBLIC_APP_STORE_URL || null;
+/**
+ * ⚠️ L'adresse se batit sur l'**identifiant Apple de l'application**
+ * (`id6838321497`), jamais sur son nom. La forme retenue est volontairement
+ * **sans code pays** : `apps.apple.com/us/app/...` ouvre la vitrine
+ * americaine, alors que le public du site est tunisien et francais, et une
+ * fiche demandee dans la mauvaise vitrine s'affiche en anglais ou pas du
+ * tout. Sans le segment, Apple sert la vitrine du compte qui ouvre le lien.
+ * Le fragment lisible (`/app/ifriqiya-soccer-star/`) n'est pas necessaire a
+ * l'adressage et suivrait un renommage ; l'identifiant, lui, ne bouge pas.
+ */
+const APP_STORE_PUBLIE = "https://apps.apple.com/app/id6838321497";
+
+export const APP_STORE_URL = process.env.NEXT_PUBLIC_APP_STORE_URL || APP_STORE_PUBLIE;
 export const PLAY_STORE_URL = process.env.NEXT_PUBLIC_PLAY_STORE_URL || PLAY_STORE_PUBLIE;
 
 /**
@@ -53,20 +64,18 @@ export function ficheDuSysteme(os: "inconnu" | "ios" | "android"): string | null
 /**
  * Ce que le QR code de l'entete doit encoder.
  *
- * Tant qu'**une seule** fiche est publiee, il encode cette fiche DIRECTEMENT :
- * tout telephone capable d'installer l'app est alors du meme systeme, et
- * passer par la page pour la faire rediriger en JavaScript ajoutait une
- * page-relais, une dependance au script et — c'est ce qui a ete signale — un
- * scan qui a l'air de ne « mener qu'au site ».
- *
- * Des que les deux fiches existent, l'indirection redevient necessaire : le
+ * Les deux fiches existent depuis decembre 2026, donc il encode LA PAGE : le
  * QR est imprime une fois pour les deux systemes et seul le telephone qui
- * scanne sait lequel il est. Il encode alors la page, que `QrStoreRedirect`
- * renvoie vers la bonne fiche — d'ou le `?qr=1`, qui distingue ce flux d'un
- * visiteur arrive sur la meme section en faisant defiler la page.
+ * scanne sait lequel il est. `QrStoreRedirect` le renvoie ensuite vers la
+ * bonne fiche — d'ou le `?qr=1`, qui distingue ce flux d'un visiteur arrive
+ * sur la meme section en faisant defiler la page.
  *
- * Bascule donc toute seule le jour de la publication sur l'App Store, sans
- * rien a decider ici.
+ * Tant qu'**une seule** fiche etait publiee, il encodait cette fiche
+ * DIRECTEMENT : tout telephone capable d'installer l'app etait alors du meme
+ * systeme, et passer par la page pour rediriger en JavaScript ajoutait une
+ * page-relais, une dependance au script et — c'est ce qui avait ete signale —
+ * un scan qui avait l'air de ne « mener qu'au site ». La regle reste ecrite
+ * ici : elle rebasculerait toute seule si une fiche venait a etre retiree.
  */
 export function cibleDuQrCode(urlDeLaPage: string): string {
   if (APP_STORE_URL && PLAY_STORE_URL) return urlDeLaPage;
