@@ -2216,7 +2216,8 @@
     "Le nom du representant legal est obligatoire.": "Le nom du representant legal est obligatoire.",
     "Enregistrement du consentement indisponible": "Enregistrement du consentement indisponible",
     "Le consentement n'a pas ete enregistre.": "Le consentement n'a pas ete enregistre.",
-    "Consentement de {0} enregistre.": "Consentement de {0} enregistre."
+    "Consentement de {0} enregistre.": "Consentement de {0} enregistre.",
+    "Photo prise au format HEIC : hors Safari, aucun navigateur ne sait l'afficher. Ouvrez-la dans un onglet pour l'enregistrer, puis consultez-la depuis votre poste.": "Photo prise au format HEIC : hors Safari, aucun navigateur ne sait l'afficher. Ouvrez-la dans un onglet pour l'enregistrer, puis consultez-la depuis votre poste."
   },
   "validations": {
     "metaTitle": "Validations",

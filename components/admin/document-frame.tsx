@@ -1,6 +1,7 @@
 import { getAdminI18n } from "@/lib/i18n/admin";
-import { ExternalLinkIcon, FileSearchIcon } from "lucide-react";
+import { ExternalLinkIcon, FileImageIcon, FileSearchIcon } from "lucide-react";
 
+import { documentKind } from "@/lib/document-kind";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,9 +12,12 @@ import { cn } from "@/lib/utils";
  * deux dialogues superposes se disputent le focus et la touche Echap ferme le
  * mauvais. Le dossier de validation affiche donc la piece en place.
  *
- * L'`<iframe>` ne charge rien tant que la modale qui la contient n'est pas
+ * L'apercu ne charge rien tant que la modale qui le contient n'est pas
  * ouverte — Base UI ne monte le contenu d'un dialogue qu'a l'ouverture — donc
  * une file de cent lignes ne signe pas cent URLs pour rien.
+ *
+ * ⚠️ Un scan s'affiche en `<img>`, pas en `<iframe>` : le cadre reste pour le
+ * PDF. Pourquoi, et ce que cela coutait, dans `lib/document-kind.ts`.
  */
 export async function DocumentFrame({
   url,
@@ -27,6 +31,9 @@ export async function DocumentFrame({
   className?: string;
 }) {
   const i18n = await getAdminI18n();
+  // Un scan pose dans un `<iframe>` se telecharge au lieu de s'afficher :
+  // voir `lib/document-kind.ts`.
+  const kind = documentKind(url);
 
   return (
     <figure className={cn("overflow-hidden rounded-xl border border-border", className)}>
@@ -44,7 +51,18 @@ export async function DocumentFrame({
           {i18n.t("Ouvrir dans un onglet")}<ExternalLinkIcon className="size-3" />
         </a>
       </figcaption>
-      <iframe src={url} title={label} className="h-96 w-full bg-white" />
+      {kind === "image" ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={label} className="h-96 w-full bg-white object-contain" />
+      ) : kind === "heic" ? (
+        <div className="flex h-40 flex-col items-center justify-center gap-2 bg-secondary/30 p-6 text-center">
+          <FileImageIcon className="size-6 text-muted-foreground" />
+          <p className="max-w-md text-xs text-muted-foreground">
+            {i18n.t("Photo prise au format HEIC : hors Safari, aucun navigateur ne sait l'afficher. Ouvrez-la dans un onglet pour l'enregistrer, puis consultez-la depuis votre poste.")}</p>
+        </div>
+      ) : (
+        <iframe src={url} title={label} className="h-96 w-full bg-white" />
+      )}
     </figure>
   );
 }

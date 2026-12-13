@@ -89,3 +89,47 @@ not appear after this change, that is the next thing to check: paste
 `scripts/health-check.sql` from the mobile repo and read control n° 4, then
 apply `0082_storage_policy_execute.sql`.
 
+
+## ⚠️ A scan previewed in an `<iframe>` downloads instead of displaying (Dec 2026)
+
+Reported as "the CIN preview does not show up, and it downloads the CIN onto my
+PC". Both halves, one cause — and **not** the one worth suspecting first.
+
+What was measured against the live project before touching anything, because
+four plausible causes had to be eliminated:
+
+| Suspicion | Probe | Verdict |
+|---|---|---|
+| The stored path is stale | 17 `identity_verifications` rows vs. the objects really in the bucket | all 17 resolve, 0 missing |
+| The file is served as `application/octet-stream` | `storage.objects` metadata on the three private buckets | 18 + 6 objects, every one `image/jpeg`, `image/png` or `image/heic` |
+| Supabase forces a download | `curl -D-` on a fresh signed URL, with `Sec-Fetch-Dest: iframe` | `content-type: image/jpeg`, **no `content-disposition`** |
+| Signing is refused for the admin session | avatars elsewhere in the back-office | they display — `createSignedUrl` works |
+
+So Storage was innocent. The cause was in the preview itself: both
+`DocumentPreviewDialog` and `DocumentFrame` put the signed URL in an
+`<iframe>`, whatever the file. An `<iframe src>` is a **navigation**, and a
+browser is free to answer a navigation toward an image by downloading it —
+which is exactly what happened, leaving an empty frame and a copy of someone's
+identity document in the reviewer's Downloads folder.
+
+**An `<img>` cannot produce a download**: it is a subresource load, not a
+navigation. It displays, or it breaks visibly. `documentKind()`
+(`lib/document-kind.ts`, a neutral module — `DocumentPreviewDialog` is a client
+component) reads the extension out of the `path=` parameter of the
+`/admin/documents` URL and answers:
+
+- `image` (jpg, jpeg, png, webp, gif, avif, bmp) → `<img object-contain>`;
+  `contain` and not `cover`, a crop would cut the document number off;
+- `heic` / `heif` → **a sentence saying so**. It is the iPhone camera's default
+  format and nothing but Safari decodes it; neither an `<img>` nor a frame will
+  ever show it, so the screen says it rather than leaving a broken square;
+- `frame` → the `<iframe>`, which stays for PDFs (a player's CV) and for
+  anything unrecognised.
+
+⚠️ The extension is read from `path=`, **not from the whole address**: a
+direct signed URL (`signStorageUrls()`) ends in a JWT whose last segment looks
+exactly like an extension. `tests/document-kind.test.cjs` holds that case, and
+says plainly what it cannot cover — a browser's decision to download is not
+observable from Node. Verified by mutation, and the first attempt proved
+nothing: reading the whole address keeps all seven tests green, because `path`
+is percent-encoded and the `.jpeg` ends up at the end of the URL anyway.

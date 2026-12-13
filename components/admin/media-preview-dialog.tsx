@@ -18,11 +18,11 @@ import { cn } from "@/lib/utils";
 /**
  * Apercu d'un media dans une modale : image, video hebergee, ou video YouTube.
  *
- * `DocumentPreviewDialog` fait la meme chose pour un justificatif — un
- * `<iframe>` sur une URL signee, ce qui convient a un PDF ou a un scan. Il ne
- * convient pas a un media : une video demande un `<video controls>`, une image
- * demande a etre vue **entiere** et non recadree, et une video YouTube demande
- * son lecteur.
+ * `DocumentPreviewDialog` fait la meme chose pour un justificatif — une URL
+ * signee, affichee en `<img>` pour un scan et en `<iframe>` pour un PDF. Il
+ * ne convient pas a un media : une video demande un `<video controls>`, une
+ * image demande a etre vue **entiere** et non recadree, et une video YouTube
+ * demande son lecteur.
  *
  * ⚠️ Chaque bucket a son mode d'acces, verifie contre `storage.buckets` :
  * `player-videos` et `post-media` sont **publics** (URL directe),
