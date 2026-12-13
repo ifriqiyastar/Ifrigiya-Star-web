@@ -56,9 +56,28 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.storage
+
+  // ⚠️ HEIC — le format par defaut de l'appareil photo d'un iPhone, qu'aucun
+  // navigateur hors Safari ne sait decoder. Storage le transcode a la volee
+  // (add-on de transformation d'images, **verifie actif sur ce projet le
+  // 2026-12-13** : la piece `.heic` deposee revient en `image/jpeg`).
+  //
+  // `width` est un **plafond**, pas un redimensionnement : Storage n'agrandit
+  // pas. La piece de ce projet fait 1758 px de large et ressort inchangee —
+  // on ne veut pas degrader le numero d'un document qu'il faut lire. Seules
+  // les photos reellement plus larges que 2500 px sont reduites.
+  const transcode = /\.(heic|heif)$/i.test(path);
+  let { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path, EXPIRY_SECONDS);
+    .createSignedUrl(path, EXPIRY_SECONDS, transcode ? { transform: { width: 2500, quality: 90 } } : undefined);
+
+  // L'add-on peut etre absent d'un autre projet : on retombe alors sur le
+  // fichier d'origine. Il ne s'affichera pas hors Safari, mais l'apercu le
+  // dit a l'ecran (`documentKind`) et « Ouvrir dans un onglet » marche
+  // toujours — mieux qu'une page d'erreur.
+  if (transcode && (error || !data?.signedUrl)) {
+    ({ data, error } = await supabase.storage.from(bucket).createSignedUrl(path, EXPIRY_SECONDS));
+  }
 
   if (error || !data?.signedUrl) {
     // Deux causes tres differentes, et le message brut ne les distingue pas :

@@ -11,16 +11,18 @@
  * navigateur le decide. Ce harnais garde la classification, pas le remede.
  *
  * ⚠️ **Verifie par mutation**, et la premiere tentative ne prouvait rien :
- * lire l'extension sur l'adresse entiere plutot que dans `path` laissait les
- * sept tests verts, parce que `path` est encode (`%2F`) et que le `.jpeg` se
- * retrouve de toute facon en fin d'adresse. Deux mutations mesurees, qui
+ * lire l'extension sur l'adresse entiere plutot que dans `path` laissait tous
+ * les tests verts, parce que `path` est encode (`%2F`) et que le `.jpeg` se
+ * retrouve de toute facon en fin d'adresse. Trois mutations mesurees, qui
  * echouent vraiment :
  *
  * - rendre « frame » sans condition — le bogue d'origine, tout dans un
- *   cadre : 5 des 7 tests tombent ;
- * - lire l'extension sur l'adresse entiere, le dernier test etant une URL
+ *   cadre : 6 des 8 tests tombent ;
+ * - lire l'extension sur l'adresse entiere, deux tests portant sur une URL
  *   signee directe : le jeton JWT finit par `.uWL0ank`, pris pour une
- *   extension, et le scan devient un cadre — 1 test tombe.
+ *   extension — 2 tests tombent ;
+ * - oublier que `/admin/documents` transcode le HEIC et le refuser partout :
+ *   1 test tombe.
  */
 const test = require('node:test');
 const assert = require('node:assert');
@@ -61,9 +63,19 @@ test('le PNG et le JPG le sont aussi', () => {
   assert.equal(documentKind(preview('identity-documents', 'uid/cni-1794652369841.jpg')), 'image');
 });
 
-test('HEIC est annonce a part : aucun navigateur hors Safari ne l affiche', () => {
+test('un HEIC passe par /admin/documents, qui le transcode : image', () => {
+  // La route signe le HEIC avec `transform`, Storage rend du JPEG. Sonde du
+  // 2026-12-13 sur le projet : content-type image/jpeg, 1758 px de large,
+  // soit la taille native du fichier.
   const url = preview('identity-documents', 'uid/passeport-1796980969657.heic');
-  assert.equal(documentKind(url), 'heic');
+  assert.equal(documentKind(url), 'image');
+});
+
+test('un HEIC servi en direct garde la mention : rien ne l a transcode', () => {
+  const signed =
+    'https://tqeilnfndqipoklnqyca.supabase.co/storage/v1/object/sign/identity-documents/uid/passeport.heic' +
+    '?token=eyJraWQiOiJmMDQyNjJiZSJ9.eyJ1cmwiOiJpZCJ9.uWL0ank';
+  assert.equal(documentKind(signed), 'heic');
 });
 
 test('un PDF garde le cadre', () => {

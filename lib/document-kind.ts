@@ -21,9 +21,12 @@
  * sous-ressource, pas une navigation. Elle affiche, ou elle casse.
  *
  * ⚠️ HEIC est a part. C'est le format par defaut de l'appareil photo d'un
- * iPhone, et aucun navigateur hors Safari ne sait le decoder : ni l'`<img>`
- * ni le cadre n'en feront quoi que ce soit. On l'ecrit a l'ecran plutot que
- * de laisser un carre casse sans explication.
+ * iPhone, et aucun navigateur hors Safari ne sait le decoder. La route
+ * `/admin/documents` le **transcode en JPEG** a la volee, donc un apercu qui
+ * passe par elle — c'est le cas de tous — l'affiche normalement. La mention
+ * « illisible dans ce navigateur » ne sert plus qu'a une URL signee directe,
+ * qui sert le fichier brut : mieux vaut l'ecrire que laisser un carre casse
+ * sans explication.
  */
 export type DocumentKind = "image" | "heic" | "frame";
 
@@ -53,7 +56,13 @@ export function documentKind(url: string | null | undefined): DocumentKind {
   if (!raw) return "frame";
   const extension = extensionOf(raw);
   if (IMAGE_EXTENSIONS.has(extension)) return "image";
-  if (HEIC_EXTENSIONS.has(extension)) return "heic";
+  if (HEIC_EXTENSIONS.has(extension)) {
+    // `/admin/documents` transcode le HEIC en JPEG avant de rediriger : une
+    // `<img>` l'affiche comme n'importe quel scan. Une URL signee **directe**
+    // (`signStorageUrls()`) sert le fichier brut, elle — la mention reste
+    // alors la bonne reponse.
+    return raw.includes("/admin/documents?") ? "image" : "heic";
+  }
   // PDF — le CV d'un joueur en est un — et tout ce qu'on ne reconnait pas :
   // le cadre reste le repli, il sait afficher un PDF et rien ne dit que le
   // fichier soit une image.

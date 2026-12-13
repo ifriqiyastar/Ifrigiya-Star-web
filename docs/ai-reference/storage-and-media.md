@@ -120,9 +120,16 @@ component) reads the extension out of the `path=` parameter of the
 
 - `image` (jpg, jpeg, png, webp, gif, avif, bmp) → `<img object-contain>`;
   `contain` and not `cover`, a crop would cut the document number off;
-- `heic` / `heif` → **a sentence saying so**. It is the iPhone camera's default
-  format and nothing but Safari decodes it; neither an `<img>` nor a frame will
-  ever show it, so the screen says it rather than leaving a broken square;
+- `heic` / `heif` → `image` as well, **because `/admin/documents` transcodes
+  them**: the route signs those two extensions with `transform`, and Storage
+  answers JPEG. Probed on this project 2026-12-13 — the one `.heic` passport
+  comes back `image/jpeg`, 1758 px wide, i.e. its native size. ⚠️ `width: 2500`
+  is a **ceiling, not a resize** (Storage never upscales): only a photo genuinely
+  wider than that is reduced, so a document number stays readable. The route
+  falls back to the untransformed file if signing with `transform` fails — the
+  add-on may be absent on another project — and `documentKind()` still answers
+  `heic`, with a sentence on screen, for a **direct** signed URL, which serves
+  the raw file;
 - `frame` → the `<iframe>`, which stays for PDFs (a player's CV) and for
   anything unrecognised.
 
@@ -131,5 +138,6 @@ direct signed URL (`signStorageUrls()`) ends in a JWT whose last segment looks
 exactly like an extension. `tests/document-kind.test.cjs` holds that case, and
 says plainly what it cannot cover — a browser's decision to download is not
 observable from Node. Verified by mutation, and the first attempt proved
-nothing: reading the whole address keeps all seven tests green, because `path`
-is percent-encoded and the `.jpeg` ends up at the end of the URL anyway.
+nothing: reading the whole address keeps every test green, because `path`
+is percent-encoded and the `.jpeg` ends up at the end of the URL anyway. The
+three mutations that do fail are listed in the suite's header.
