@@ -26,17 +26,64 @@ export const VALIDATION_PENDING = {
 } as const;
 
 /**
+ * ⚠️⚠️ MIGRATION MOBILE `0136` (2026-12-14) — **LA FILE DES JOUEURS N'EN EST
+ * PLUS UNE.**
+ *
+ * La piece d'identite d'un joueur est devenue facultative : son compte prend
+ * `valide` des la fin du profil sportif, et `player_profiles.status` ne dit
+ * plus « son identite a ete controlee » mais « ce compte est actif ». Plus
+ * aucun joueur n'atteint `en_attente_validation` — l'ecran qui s'ouvrait
+ * dessus serait **vide pour toujours, sans la moindre erreur**, soit exactement
+ * le defaut que la note ci-dessus decrit.
+ *
+ * Ce qui attend desormais une decision pour un joueur, c'est sa **piece
+ * d'identite** : la file est `/admin/validations/identite`, sur
+ * `identity_verifications`. L'ecran « joueurs » reste, mais comme annuaire des
+ * comptes — il s'ouvre donc sur les comptes actifs.
+ *
+ * ⚠️ Le PROFESSIONNEL n'est pas concerne : il attend toujours ses
+ * justificatifs, et sa file s'ouvre toujours sur `en_attente_validation`.
+ */
+export const PLAYER_DEFAULT_STATUS = "valide";
+
+/**
+ * ⚠️⚠️ MIGRATION MOBILE `0137` (2026-12-14) — **ET LA FILE DES
+ * PROFESSIONNELS N'EN EST PLUS UNE NON PLUS.**
+ *
+ * Les justificatifs professionnels sont devenus facultatifs à leur tour : un
+ * recruteur prend `valide` dès ses cinq étapes finies, **il cherche et il
+ * contacte**, et ses justificatifs ne décrochent qu'une coche. Comme pour les
+ * joueurs, `en_attente_validation` est devenu un état que plus personne
+ * n'atteint.
+ *
+ * ⚠️ MAIS LA SYMÉTRIE S'ARRÊTE LÀ, et il faut l'avoir en tête avant de
+ * toucher à cet écran. Côté joueur, `status` gouverne une VISIBILITÉ. Côté
+ * professionnel, il gouverne un **ACCÈS** : `is_validated_professional()`
+ * (mobile 0058) commande la recherche de joueurs, l'enregistrement des vues
+ * et le dossier CV. `refuse` et `suspendu` sont donc les deux seuls leviers
+ * qui restent à l'administration sur un recruteur — et ce sont de vrais
+ * leviers, pas des étiquettes.
+ */
+export const PRO_DEFAULT_STATUS = "valide";
+
+/**
  * L'etat demande, ramene a une valeur que la table connait. Tout le reste —
  * y compris une valeur inventee dans l'URL — retombe sur « en attente », qui
  * reste l'etat par defaut de ces quatre ecrans : ce sont des files de travail,
  * elles s'ouvrent sur ce qui attend.
  */
-export function validationStatus(scope: ValidationScope, etat?: string) {
+export function validationStatus(scope: ValidationScope, etat?: string, fallback?: string) {
   const allowed: readonly string[] =
     scope === "profile"
       ? ["en_attente_validation", "valide", "refuse", "incomplet", "suspendu"]
       : ["en_attente", "valide", "refuse"];
-  return etat && allowed.includes(etat) ? etat : VALIDATION_PENDING[scope];
+  if (etat && allowed.includes(etat)) return etat;
+  // ⚠️ `fallback` existe pour UNE file, celle des joueurs — voir la note sur
+  // `0136` ci-dessus. Il reste contraint aux memes valeurs : un appelant qui
+  // passerait n'importe quoi retombe sur « en attente », pas sur un statut
+  // que la table ignore.
+  if (fallback && allowed.includes(fallback)) return fallback;
+  return VALIDATION_PENDING[scope];
 }
 
 /** Identifiant impossible : evite un `in ()` invalide quand la file est vide. */

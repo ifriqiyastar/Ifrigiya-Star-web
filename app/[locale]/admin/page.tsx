@@ -210,9 +210,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * d'identite : elle annoncait moins de travail qu'il n'y en avait, et moins
    * que la pastille posee juste a cote.
    */
-  const pendingValidations =
-    queue.players + queue.professionals + queue.documents + queue.identity;
-  const pendingProfiles = queue.players + queue.professionals;
+  // ⚠️ `queue.players` (mobile `0136`) puis `queue.professionals` (`0137`) ont
+  // disparu : ni un joueur ni un professionnel n'attend de validation pour
+  // entrer. Il reste DEUX files, et toutes deux portent des PIECES, plus des
+  // comptes — d'ou `pendingProfiles` ramene a zero plutot que supprime : la
+  // tuile qui le lit garde sa place et dit honnetement qu'aucun compte
+  // n'attend.
+  const pendingValidations = queue.documents + queue.identity;
+  const pendingProfiles = 0;
   const pendingDocuments = queue.documents + queue.identity;
 
   /** L'argent qui attend un geste : a encaisser, ou a confirmer. */
@@ -272,16 +277,25 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
   ] as const;
 
   /**
-   * Les quatre etapes du parcours d'inscription joueur. Ce sont les membres
-   * reels de `player_profile_status` — pas une modelisation d'entonnoir
-   * inventee pour l'ecran : `suspendu` en est exclu parce qu'il n'appartient
-   * pas au parcours.
+   * L'etat des comptes joueurs. Ce sont les membres reels de
+   * `player_profile_status`, comptes tels quels.
+   *
+   * ⚠️⚠️ C'ETAIT UN « ENTONNOIR D'INSCRIPTION » A QUATRE ETAPES, ET LA
+   * MIGRATION MOBILE `0136` L'A VIDE DE SON SENS. Les deux premieres etapes
+   * etaient `incomplet` et `en_attente_validation` ; depuis que la piece
+   * d'identite est facultative, un joueur prend `valide` des l'inscription et
+   * **aucun compte n'atteint plus ces deux etats**. Les garder affichait deux
+   * etapes de parcours figees a zero pour toujours — pas un chiffre faux, mais
+   * une forme qui affirme un parcours qui n'existe plus.
+   *
+   * `status` ne decrit plus une progression : il dit si un compte est actif.
+   * D'ou trois etats et non quatre, `suspendu` y entrant desormais — il en
+   * etait exclu quand ce panneau racontait un parcours.
    */
-  const funnelSteps = [
-    { status: "incomplet", label: d.funnelIncomplete, dot: "bg-muted-foreground/40" },
-    { status: "en_attente_validation", label: d.funnelPending, dot: "bg-warning" },
-    { status: "refuse", label: d.funnelRejected, dot: "bg-destructive" },
+  const accountStates = [
     { status: "valide", label: d.funnelApproved, dot: "bg-brand" },
+    { status: "refuse", label: d.funnelRejected, dot: "bg-destructive" },
+    { status: "suspendu", label: d.funnelSuspended, dot: "bg-warning" },
   ] as const;
 
   /** Precision affichee derriere chaque role dans la repartition des comptes. */
@@ -705,8 +719,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
             </div>
             <p className="mt-1 mb-3 text-xs text-muted-foreground">{d.funnelDesc}</p>
 
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-              {funnelSteps.map((step, index) => {
+            {/* ⚠️ Plus de « Etape {index} » : il n'y a plus d'etapes, voir la
+                note sur `accountStates`. La pastille porte directement le nom
+                de l'etat. */}
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+              {accountStates.map((step) => {
                 const value = Number(
                   players.find((row) => row.status === step.status)?.total ?? 0,
                 );
@@ -719,7 +736,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                           step.status === "valide" ? "text-brand" : "text-muted-foreground",
                         )}
                       >
-                        {fill(d.funnelStep, { index: index + 1 })}
+                        {step.label}
                       </span>
                       <span className={cn("size-2 rounded-full", step.dot)} />
                     </div>
@@ -731,7 +748,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                     >
                       {formatNumber(value)}
                     </p>
-                    <p className="mt-1 text-xs text-muted-foreground">{step.label}</p>
                   </div>
                 );
               })}

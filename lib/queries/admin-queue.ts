@@ -63,18 +63,44 @@ type QueueSpec = {
  * L'ordre de ce tableau est celui de la cloche.
  */
 const QUEUES: QueueSpec[] = [
-  {
-    key: "players",
-    section: "validations",
-    href: "/admin/validations/joueurs",
-    permission: "verifications.review",
-  },
-  {
-    key: "professionals",
-    section: "validations",
-    href: "/admin/validations/professionnels",
-    permission: "verifications.review",
-  },
+  /*
+   * ⚠️⚠️ LA FILE DES JOUEURS A ETE RETIREE — MIGRATION MOBILE `0136`
+   * (2026-12-14). Elle comptait `player_profiles.status =
+   * 'en_attente_validation'`. Depuis que la piece d'identite est devenue
+   * facultative, un joueur prend `valide` des la fin de son profil sportif et
+   * **plus aucun compte n'atteint ce statut** : la file aurait affiche zero
+   * pour toujours, sans la moindre erreur — une cloche qui ment par omission
+   * plutot qu'un ecran qui casse, donc indetectable.
+   *
+   * Ce qui attend desormais une decision pour un joueur, c'est sa PIECE
+   * D'IDENTITE : c'est la file `identity` ci-dessous, et elle existait deja.
+   *
+   * ⚠️ NE PAS la retablir « pour symetrie » avec les professionnels : eux
+   * attendent toujours leurs justificatifs, et leur file est reelle.
+   *
+   * ⚠️ `admin_queue_counts()` (migration `202610190001` de ce depot) rend
+   * TOUJOURS une cle `players`. C'est volontaire et sans effet : l'en-tete de
+   * cette fonction pose la regle — une cle rendue mais non lue ne casse rien.
+   * La retirer du SQL demanderait de retaper une fonction de dix files pour
+   * supprimer une ligne morte.
+   */
+  /*
+   * ⚠️⚠️ LA FILE DES PROFESSIONNELS A ETE RETIREE A SON TOUR — MIGRATION
+   * MOBILE `0137` (2026-12-14). Meme mecanique que celle des joueurs : les
+   * justificatifs sont devenus facultatifs, un recruteur prend `valide` des
+   * l'inscription, et `en_attente_validation` est devenu un etat que plus
+   * personne n'atteint. La file aurait compte zero pour toujours.
+   *
+   * ⚠️ MAIS CE N'EST PAS LE MEME ENJEU QUE POUR LES JOUEURS, et il faut le
+   * savoir avant de toucher a ceci. Cote joueur, `status` gouverne une
+   * visibilite ; cote professionnel, il gouverne un ACCES — la base joueurs
+   * entiere, via `is_validated_professional()` (mobile 0058). L'inscription
+   * l'ouvre desormais seule. Il reste `refuse` et `suspendu`, qui la ferment,
+   * et qui se posent depuis l'ecran des comptes professionnels.
+   *
+   * Ce qui attend une decision, ce sont les JUSTIFICATIFS : file `documents`
+   * ci-dessous, inchangee.
+   */
   {
     key: "documents",
     section: "validations",
@@ -247,8 +273,6 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
   const head = { count: "exact" as const, head: true };
 
   const [
-    players,
-    professionals,
     documents,
     identity,
     reports,
@@ -260,14 +284,6 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
     paymentsPending,
     collect,
   ] = await Promise.all([
-      supabase
-        .from("player_profiles")
-        .select("id", head)
-        .eq("status", "en_attente_validation"),
-      supabase
-        .from("professional_profiles")
-        .select("id", head)
-        .eq("status", "en_attente_validation"),
       supabase.from("professional_documents").select("id", head).eq("status", "en_attente"),
       supabase.from("identity_verifications").select("id", head).eq("status", "en_attente"),
       supabase.from("reports").select("id", head).eq("status", "en_attente"),
@@ -296,8 +312,6 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
     ]);
 
   return {
-    players: players.count ?? 0,
-    professionals: professionals.count ?? 0,
     documents: documents.count ?? 0,
     identity: identity.count ?? 0,
     reports: reports.count ?? 0,
@@ -356,7 +370,7 @@ export async function fetchAdminQueue(
      * pour que le meme nombre ne soit pas imprime deux fois.
      */
     badges: {
-      validations: counts.players + counts.professionals + counts.documents + counts.identity,
+      validations: counts.documents + counts.identity,
       // ⚠️ Meme correction que pour la moderation, et pour la meme raison
       // (signalee par le client) : un chiffre pose sur « Validations » dit
       // qu'il y a du travail, jamais lequel des quatre ecrans le porte — on
@@ -364,8 +378,10 @@ export async function fetchAdminQueue(
       // compte desormais la sienne ; le groupe garde le total, et `NavMain`
       // le retire quand il est deplie pour que le meme nombre ne soit pas
       // imprime deux fois.
-      joueurs: counts.players,
-      professionnels: counts.professionals,
+      // ⚠️ Plus de pastille sur « Comptes joueurs » (`0136`) ni sur « Comptes
+      // professionnels » (`0137`) : rien n'y attend de decision. Un chiffre
+      // pose la enverrait l'administration sur un ecran ou il n'y a rien a
+      // trancher.
       justificatifs: counts.documents,
       identite: counts.identity,
       moderation: counts.reports + counts.removals + counts.posts + counts.comments,

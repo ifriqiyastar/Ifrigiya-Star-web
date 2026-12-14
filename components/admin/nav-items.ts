@@ -59,8 +59,15 @@ export const NAV_ITEMS = [
      * demanderait un compteur par file dans `NavBadges`.
      */
     children: [
-      { href: "/admin/validations/joueurs", key: "validationsPlayers", badge: "joueurs" as const, icon: BadgeCheckIcon },
-      { href: "/admin/validations/professionnels", key: "validationsPros", badge: "professionnels" as const, icon: BriefcaseIcon },
+      // ⚠️ `badge: undefined` et non la cle retiree : depuis `0136`, les comptes
+      // joueurs ne sont plus une file d'attente — aucun d'eux ne demande de
+      // decision pour entrer dans l'application. La propriete reste DECLAREE
+      // pour que l'union garde sa forme et que `app-sidebar` continue de lire
+      // `child.badge` sans distinguer les cas.
+      { href: "/admin/validations/joueurs", key: "validationsPlayers", badge: undefined, icon: BadgeCheckIcon },
+      // ⚠️ Sans pastille depuis `0137`, meme raison que « joueurs » : un
+      // professionnel n'attend plus de validation pour entrer.
+      { href: "/admin/validations/professionnels", key: "validationsPros", badge: undefined, icon: BriefcaseIcon },
       { href: "/admin/validations/justificatifs", key: "validationsDocuments", badge: "justificatifs" as const, icon: FileTextIcon },
       { href: "/admin/validations/identite", key: "validationsIdentity", badge: "identite" as const, icon: IdCardIcon },
     ],
@@ -256,8 +263,6 @@ export function firstAccessiblePath(permissions: AdminPermission[]): string {
 /** Les compteurs que le layout passe au rail. */
 export type NavBadgeKey =
   | "validations"
-  | "joueurs"
-  | "professionnels"
   | "justificatifs"
   | "identite"
   | "moderation"

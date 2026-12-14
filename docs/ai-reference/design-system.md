@@ -111,6 +111,11 @@ Two screens also carry the mockups' **structure**, not only their skin:
   `bulkValidatePlayers` runs the same update through the same permission, RLS and
   triggers, filtered on `status = 'en_attente_validation'`, and reports how many
   rows actually changed rather than echoing the selection size.
+  ⚠️ Since mobile `0136` that filter can never match: a player no longer waits
+  for validation. The gesture is kept (its checkboxes belong to the whole
+  queue) but now answers with the real reason instead of "the selection may
+  have been handled elsewhere" — see
+  [`validations.md`](validations.md).
   Data the mockup shows and the schema does not have was dropped, not faked: AI
   score, FaceMatch, CIN number, document expiry, FTF federation match, the
   biometric/OCR resolver panel, the "Synchroniser KYC" button. The completeness

@@ -270,8 +270,20 @@ export async function bulkValidatePlayers(formData: FormData): Promise<ActionRes
   REFRESH();
 
   if (!updated) {
+    // ⚠️⚠️ MIGRATION MOBILE `0136` — C'EST DESORMAIS LA REPONSE NORMALE, ET LE
+    // MESSAGE D'ORIGINE MENTAIT. `writeProfileStatus(..., onlyPending: true)`
+    // ne touche que les profils `en_attente_validation` ; depuis que la piece
+    // d'identite est facultative, un joueur prend `valide` des l'inscription
+    // et **aucun** n'atteint plus ce statut. Repondre « la selection a
+    // peut-etre deja ete traitee ailleurs » envoyait chercher une cause qui
+    // n'existe pas.
+    //
+    // ⚠️ Le formulaire de selection multiple est CONSERVE : il porte les cases
+    // a cocher de toute la file. Un geste qui ne peut rien changer ne doit pas
+    // etre propose sans explication — il en porte donc une, plutot qu'un
+    // refus muet.
     return fail(
-      i18n.t("Aucun profil n'a change d'etat : la selection a peut-etre deja ete traitee ailleurs."),
+      i18n.t("Un joueur n'attend plus de validation pour acceder a l'application (migration 0136) : il n'y a rien a valider en masse. Ce qui s'examine, ce sont les pieces d'identite, dans leur propre file."),
     );
   }
   return updated === ids.length
@@ -314,7 +326,26 @@ export async function setProfessionalStatus(
   );
 }
 
-/** §12.1 — suivi du statut de verification des justificatifs professionnels. */
+/**
+ * §12.1 — suivi du statut de verification des justificatifs professionnels.
+ *
+ * ⚠️⚠️ CE GESTE A CHANGE DE PORTEE AVEC LA MIGRATION MOBILE `0137`
+ * (2026-12-14), exactement comme `setIdentityStatus()` avec `0136`.
+ *
+ * Avant : accepter un justificatif preparait la validation du COMPTE, qui
+ * seule ouvrait la base joueurs.
+ *
+ * Depuis `0137` : les justificatifs sont **facultatifs**, un recruteur
+ * accede a la base joueurs des son inscription, et accepter une piece ici
+ * fait poser par le trigger `trg_sync_documents_verified` la colonne
+ * `professional_profiles.documents_verified` — **la coche que voit un joueur
+ * dans la conversation ou ce recruteur le demarche**. C'est desormais la
+ * seule information qu'un joueur ait sur le serieux de son interlocuteur.
+ *
+ * ⚠️ Ne jamais ecrire `professional_profiles` d'ici : le trigger RECALCULE
+ * depuis toutes les pieces du compte (un Kbis refuse apres une licence
+ * acceptee ne doit pas retirer la coche), un `update` a plat divergerait.
+ */
 export async function setDocumentStatus(
   documentId: string,
   status: DocumentStatus,
@@ -345,9 +376,26 @@ export async function setDocumentStatus(
  *
  * Attention : `identity_verifications.status` utilise l'enum
  * `identity_verification_status`, **distinct** de `player_profile_status`.
- * Valider le KYC ne valide pas le compte : c'est `player_profiles.status` que
- * lit le resolveur d'onboarding de l'app mobile. Les deux gestes sont donc
- * proposes separement dans l'interface.
+ *
+ * ⚠️⚠️ CE GESTE A CHANGE DE PORTEE AVEC LA MIGRATION MOBILE `0136`
+ * (2026-12-14), ET IL EST DEVENU **LE** GESTE DE LA VALIDATION D'UN JOUEUR.
+ *
+ * Avant : valider le KYC ne validait pas le compte — c'etait
+ * `player_profiles.status` qui ouvrait l'acces a l'application, et les deux
+ * gestes etaient proposes separement.
+ *
+ * Depuis `0136` : la piece d'identite est **facultative**, le compte est actif
+ * sans elle, et `player_profiles.status` ne dit plus que « ce compte est
+ * actif ». Ecrire `valide` ici fait poser par le trigger
+ * `trg_sync_identity_verified` la colonne `player_profiles.identity_verified`,
+ * c'est-a-dire **la coche « identite verifiee »** que voient les recruteurs
+ * dans la recherche et sur la fiche du joueur.
+ *
+ * ⚠️ Donc : cette fonction n'ouvre aucun acces, et n'en a jamais besoin. Ne
+ * pas y ajouter d'ecriture sur `player_profiles` — ni `status`, que `0050`
+ * interdit au role `authenticated`, ni `identity_verified`, que seul le
+ * trigger doit poser (deux ecritures concurrentes divergeraient a la premiere
+ * piece refusee apres une piece acceptee).
  */
 export async function setIdentityStatus(
   verificationId: string,

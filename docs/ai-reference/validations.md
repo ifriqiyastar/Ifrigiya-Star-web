@@ -75,13 +75,134 @@ valeur que la table connait.
   inverse reste ouvert — reprendre un refus est exactement ce pour quoi on
   vient lire l'historique. La validation en masse, elle, filtre deja
   `status = 'en_attente_validation'` cote serveur et rend le nombre de lignes
-  reellement changees.
+  reellement changees. ⚠️ Depuis mobile `0136`, ce filtre ne peut plus rien
+  trouver cote JOUEUR — voir la section « La file des joueurs n'en est plus
+  une » plus bas, et le « Valider » unitaire disparait desormais tout seul,
+  puisque tout joueur est deja `valide`.
 - `etat` voyage dans `Pagination` : sans lui, la page 2 revenait a la file en
   attente.
 - Mesure 375 → 1920 du bandeau contre la feuille compilee : le `<select>`
   garde 143 px partout (c'est le controle qui etait tombe a 21 px sur la
   moderation), le champ de recherche ne descend pas sous 206 px, et sous
   1024 px le `<select>` passe a la ligne au lieu d'ecraser la recherche.
+
+## ⚠️⚠️ Les files de COMPTES n'en sont plus (mobile `0136` et `0137`, dec. 2026)
+
+**Decision client, cote mobile.** La piece d'identite d'un joueur est devenue
+**facultative** : il entre dans l'application des son profil sportif rempli, il
+est trouvable par les professionnels comme les autres, et la verification
+n'est plus qu'une **coche**.
+
+`player_profiles.status` a change de sens pour un joueur — « ce compte est
+actif », plus « son identite a ete controlee » — et son defaut de table est
+devenu `valide`. **Aucun joueur n'atteint plus `en_attente_validation`.**
+`refuse` et `suspendu` sont inchanges. Le parcours PROFESSIONNEL n'est pas
+touche : il attend toujours ses justificatifs.
+
+### Pourquoi c'est une regression INVISIBLE si on ne fait rien
+
+Rien ne casse. Les requetes repondent, les types compilent, les tests passent.
+Une file qui cherche un statut que plus personne n'atteint rend simplement
+« aucune ligne » — et cela se lit **« rien n'attend »** au lieu de **« cette
+file n'existe plus »**. C'est le defaut que
+`lib/queries/validations-shared.ts` documente deja pour le couple
+`en_attente_validation` / `en_attente`, a une echelle plus grande.
+
+### Ce qui a ete corrige
+
+| Endroit | Avant | Apres |
+|---|---|---|
+| `admin-queue.ts` | file `players` sur `status = 'en_attente_validation'` | **file retiree** ; la cloche compte trois files de validation |
+| `nav-items.ts` | pastille `joueurs` sur le rail | `badge: undefined` — rien n'y attend de decision |
+| `…/validations/joueurs` | « Profils joueurs a valider », ouvert sur l'etat en attente | **« Comptes joueurs »**, ouvert sur `valide` (`PLAYER_DEFAULT_STATUS`) |
+| `…/validations/export` | meme repli que les autres files | repli `fallback` par file, sinon l'export rendrait un fichier vide devant un ecran plein |
+| `ValidationMetrics` | « les quatre files reunies » | **trois** — le comptage des joueurs en attente a disparu |
+| Entonnoir du tableau de bord | quatre etapes, dont deux devenues inatteignables | **trois etats de compte** : actifs / refuses / suspendus |
+| `bulkValidatePlayers` | « la selection a peut-etre deja ete traitee ailleurs » | explication reelle : il n'y a plus rien a valider en masse |
+
+⚠️ **`setIdentityStatus()` n'a PAS change de code, et a change de portee.**
+Elle n'ecrit toujours que `identity_verifications` — mais c'est desormais **le**
+geste qui decerne le badge : le trigger `trg_sync_identity_verified` (mobile
+`0136`) recopie la decision dans `player_profiles.identity_verified`. Ne jamais
+y ajouter d'ecriture sur `player_profiles` : le trigger **recalcule** depuis
+toutes les pieces du joueur, un `update` a plat divergerait des la premiere
+piece refusee apres une piece acceptee.
+
+⚠️ **`identity_verified` se lit avec un filet.** La colonne arrive avec `0136`,
+qui n'est pas appliquee : la demander sans repli ferait repondre `42703` a la
+requete de la LISTE, donc perdre tout l'ecran pour une coche. Meme degradation
+que `fetchGuardians()`. Le dossier affiche la coche **a cote** de l'etat du
+document, exprès : une piece « validee » sans coche signifie que le trigger n'a
+pas joue, et c'est le seul endroit ou cet ecart se voit.
+
+⚠️ **`admin_queue_counts()` rend toujours une cle `players`**, et on la laisse.
+L'en-tete de `202610140001_admin_fast_reads.sql` pose la regle — une cle rendue
+mais non lue ne casse rien — et retirer cette ligne demanderait de retaper une
+fonction de dix files.
+
+⚠️ **CE QUI N'EST PAS ABROGE** : le plancher de 16 ans (mobile `0133`) et
+l'interdiction de messagerie professionnel ↔ mineur (mobile `0132`). La section
+suivante, sur le dossier d'un mineur, reste entierement valable — sauf le
+consentement d'un representant legal, que la migration mobile `0135` a cesse de
+rendre bloquant.
+
+**Fige par** `tests/optional-identity.test.cjs`, eprouve par mutation (huit
+mutations, huit detections — dont une qui a revele une assertion defaillante :
+elle se satisfaisait de la ligne d'`import` du repli, et ne voyait donc pas son
+retrait).
+
+⚠️ **`0136` n'est PAS appliquee au 2026-12-14.** Tant qu'elle ne l'est pas,
+l'ecran des comptes joueurs s'ouvre sur `valide` — ce qui reste juste — et la
+colonne `identity_verified` est simplement absente.
+
+### Et la file des PROFESSIONNELS non plus (mobile `0137`, meme jour)
+
+Meme mecanique : les justificatifs professionnels sont devenus facultatifs,
+`professional_profiles.status` prend `valide` par defaut, et
+`professional_profiles.documents_verified` porte la coche.
+
+⚠️⚠️ **MAIS CE N'EST PAS LE MEME ENJEU, et c'est a retenir avant de toucher a
+cet ecran.** Cote joueur, `status` gouverne une VISIBILITE : l'ouvrir ne donne
+de pouvoir a personne. Cote professionnel, il gouverne un **ACCES** — la base
+joueurs entiere, via `is_validated_professional()` (mobile `0058`), qui commande
+`search_players`, `record_profile_view` et le dossier CV. L'inscription l'ouvre
+desormais seule.
+
+**Il reste exactement deux leviers a l'administration sur un recruteur :
+`refuse` et `suspendu`**, et ils ferment reellement cet acces. Ils se posent
+depuis l'ecran « Comptes professionnels » — le vider de son sens, c'est
+desarmer le back-office.
+
+| Endroit | Avant | Apres |
+|---|---|---|
+| `admin-queue.ts` | file `professionals` | **retiree** ; il ne reste que les deux files de PIECES |
+| `nav-items.ts` | pastille `professionnels` | `badge: undefined` |
+| `…/validations/professionnels` | « Comptes professionnels a valider », ouvert sur l'attente | ouvert sur `valide` (`PRO_DEFAULT_STATUS`) |
+| `…/validations/export` | — | repli `fallback` pour la file pro aussi |
+| `ValidationMetrics` | « les trois files reunies » | **« les deux files de pieces reunies »** |
+| Tableau de bord | `pendingProfiles` = pros en attente | **0** — aucune file de comptes ne subsiste |
+| Dossier pro, sans piece | « Valider ce compte lui **ouvre** la base joueurs… » | « Ce compte y accede **deja** et peut contacter des joueurs majeurs… » |
+
+⚠️ **Cette derniere ligne est la plus importante du tableau.** L'ancienne phrase
+decrivait un geste a retenir ; il n'y a plus de geste, l'acces est deja donne.
+La laisser ferait croire a un administrateur qu'il garde une main qu'il n'a
+plus. Un test le refuse.
+
+⚠️ **`setDocumentStatus()` n'a pas change de code et a change de portee**,
+exactement comme `setIdentityStatus()` : accepter un justificatif ne prepare
+plus la validation d'un compte, cela decerne **la coche que voit un joueur dans
+la conversation ou ce recruteur le demarche**. C'est desormais la seule
+information qu'un joueur ait sur le serieux de son interlocuteur. Ne jamais
+ecrire `professional_profiles` depuis cette action : le trigger RECALCULE
+depuis toutes les pieces du compte.
+
+⚠️ **`documents_verified` se lit avec un filet** (`42703`), comme
+`identity_verified` : la demander sans repli ferait perdre la liste entiere la
+ou `0137` n'est pas appliquee.
+
+**Fige par** les quatre tests professionnels de
+`tests/optional-identity.test.cjs`, eprouves par mutation (8 mutations,
+8 detections — 16 sur les deux volets).
 
 ## A minor's dossier had no exit at all (Nov 2026)
 

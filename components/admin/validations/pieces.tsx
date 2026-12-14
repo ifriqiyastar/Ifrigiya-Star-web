@@ -51,16 +51,13 @@ export async function ValidationMetrics() {
   const window30d = new Date();
   window30d.setDate(window30d.getDate() - 30);
   const since30d = window30d.toISOString();
-  const [playersCount, prosCount, docsCount, kycCount, approved30d, refused30d] =
+  // ⚠️ MIGRATIONS MOBILES `0136` puis `0137` — les comptages des COMPTES en
+  // attente de validation ont ete retires, joueurs puis professionnels :
+  // personne n'atteint plus ce statut, les mesures auraient ajoute zero pour
+  // toujours en annoncant « quatre files ». Il reste les deux files de
+  // PIECES, qui sont les seules a attendre une decision.
+  const [docsCount, kycCount, approved30d, refused30d] =
     await Promise.all([
-    supabase
-      .from("player_profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "en_attente_validation"),
-    supabase
-      .from("professional_profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "en_attente_validation"),
     supabase
       .from("professional_documents")
       .select("id", { count: "exact", head: true })
@@ -72,6 +69,15 @@ export async function ValidationMetrics() {
     // Decisions des 30 derniers jours : `status_updated_at` est ecrit par le
     // trigger de changement de statut, c'est donc la date de la decision, pas
     // celle du dossier.
+    //
+    // ⚠️ VERIFIE APRES `0136`, et c'etait le vrai risque de cette migration
+    // pour cet ecran : un joueur cree depuis `0136` prend `status = 'valide'`
+    // par DEFAUT a l'insertion. Si `status_updated_at` avait eu un defaut,
+    // chaque inscription aurait compte comme une approbation et le taux
+    // ci-dessous serait devenu une fiction. La colonne est
+    // `timestamptz` **sans defaut** (schema d'origine) et n'est ecrite que par
+    // les RPC d'administration : une inscription la laisse NULL, donc hors du
+    // `gte`. Le taux ne compte toujours que des decisions humaines.
     supabase
       .from("player_profiles")
       .select("id", { count: "exact", head: true })
@@ -101,11 +107,7 @@ export async function ValidationMetrics() {
     : null;
 
   const decisions30d = (approved30d.count ?? 0) + (refused30d.count ?? 0);
-  const pending =
-    (playersCount.count ?? 0) +
-    (prosCount.count ?? 0) +
-    (docsCount.count ?? 0) +
-    (kycCount.count ?? 0);
+  const pending = (docsCount.count ?? 0) + (kycCount.count ?? 0);
 
   return (
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -118,7 +120,7 @@ export async function ValidationMetrics() {
         <MetricStrip
           label={i18n.t("Dossiers en attente")}
           value={pending}
-          hint={i18n.t("Les quatre files reunies")}
+          hint={i18n.t("Les deux files de pieces reunies")}
           icon={ClockIcon}
           tone="brand"
         />

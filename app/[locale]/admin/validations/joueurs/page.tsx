@@ -39,7 +39,7 @@ import { getAdminI18n } from "@/lib/i18n/admin";
 import { IDENTITY_STATUS, PLAYER_LEVEL } from "@/lib/labels";
 import { displayName, fetchProfilesByIds } from "@/lib/queries/profiles";
 import { orSearchClause } from "@/lib/queries/search-term";
-import { EMPTY_ID, PAGE_SIZE, PLAYER_SEARCH_COLUMNS, countBy, groupBy, validationStatus } from "@/lib/queries/validations-shared";
+import { EMPTY_ID, PAGE_SIZE, PLAYER_DEFAULT_STATUS, PLAYER_SEARCH_COLUMNS, countBy, groupBy, validationStatus } from "@/lib/queries/validations-shared";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import type { ClubHistoryRow, GuardianRow, IdentityRow } from "@/components/admin/validation-dossier";
@@ -48,6 +48,45 @@ export async function generateMetadata(): Promise<Metadata> {
   const i18n = await getAdminI18n();
   return { title: i18n.t("Profils joueurs") };
 }
+
+/**
+ * Une ligne de la file, telle que l'ecran la lit.
+ *
+ * ⚠️ Declaree a la main parce que la liste de colonnes est devenue une
+ * VARIABLE (voir la degradation `identity_verified` plus bas) : supabase-js
+ * n'infere le type d'une ligne que depuis un littéral de `select()`. Sans ce
+ * type, `data` retombe sur `GenericStringError[]` et chaque acces a `row.id`
+ * echoue a la compilation.
+ */
+type PlayerQueueRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  birth_date: string | null;
+  nationality: string | null;
+  country: string | null;
+  city: string | null;
+  main_position: string | null;
+  secondary_position: string | null;
+  foot_preference: string | null;
+  current_club: string | null;
+  is_free_agent: boolean | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  level: string | null;
+  about: string | null;
+  is_visible: boolean | null;
+  status: string;
+  status_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  /** `0136`, absente tant que la migration mobile n'est pas appliquee. */
+  identity_verified?: boolean | null;
+};
+
+/** Les colonnes du profil joueur, moins celle que `0136` ajoute. */
+const PLAYER_COLUMNS =
+  "id, first_name, last_name, birth_date, nationality, country, city, main_position, secondary_position, foot_preference, current_club, is_free_agent, height_cm, weight_kg, level, about, is_visible, status, status_reason, created_at, updated_at";
 
 /** Les colonnes du representant legal, moins celle que 0134 ajoute. */
 const GUARDIAN_COLUMNS =
@@ -87,11 +126,15 @@ export default async function ValidationsPlayersPage({
   const selected = typeof resolved.dossier === "string" ? resolved.dossier : undefined;
   const search =
     typeof resolved.q === "string" && resolved.q.trim() ? resolved.q.trim() : undefined;
-  // L'etat demande, ramene a une valeur que la table connait — « en attente »
-  // par defaut : c'est une file de travail, elle s'ouvre sur ce qui attend.
+  // ⚠️ MIGRATION MOBILE `0136` — plus aucun joueur n'atteint
+  // `en_attente_validation` : s'ouvrir dessus donnerait un ecran vide pour
+  // toujours. Cet ecran n'est plus une file de travail mais l'annuaire des
+  // comptes joueurs, et il s'ouvre sur les comptes actifs. Ce qui attend une
+  // decision est la PIECE D'IDENTITE, file `/admin/validations/identite`.
   const etat = validationStatus(
     "profile",
     typeof resolved.etat === "string" ? resolved.etat : undefined,
+    PLAYER_DEFAULT_STATUS,
   );
   const exportQuery = new URLSearchParams({ file: "joueurs", etat });
   if (search) exportQuery.set("q", search);
@@ -104,8 +147,8 @@ export default async function ValidationsPlayersPage({
           { label: i18n.t("Validations"), href: i18n.path("/admin/validations/joueurs") },
           { label: i18n.t("Profils joueurs") },
         ]}
-        title={i18n.t("Profils joueurs a valider")}
-        description={i18n.t("Les comptes joueurs, du plus recent au plus ancien — en attente par defaut, les dossiers deja tranches se demandent dans le bandeau. Valider debloque l'acces a l'application : c'est le statut du profil qui l'ouvre, pas celui du document d'identite.")}
+        title={i18n.t("Comptes joueurs")}
+        description={i18n.t("Les comptes joueurs, du plus recent au plus ancien — actifs par defaut, les autres etats se demandent dans le bandeau. Un joueur n'attend plus de validation pour entrer dans l'application : ce qui se decide ici, c'est de refuser ou de suspendre un compte. Les pieces d'identite s'examinent dans leur propre file.")}
         actions={
           /* L'export reprend l'etat affiche et, quand la file en a une, la
              recherche : exporter autre chose que ce qui est a l'ecran serait un
@@ -162,26 +205,33 @@ async function PlayersQueue({
   // Toutes les colonnes, et non les six de la liste : le dossier complet est
   // rendu dans la modale de chaque ligne, et il ne doit pas declencher une
   // requete par ligne — `DetailDialog` construit ses enfants cote serveur.
-  let query = supabase
-    .from("player_profiles")
-    .select(
-      "id, first_name, last_name, birth_date, nationality, country, city, main_position, secondary_position, foot_preference, current_club, is_free_agent, height_cm, weight_kg, level, about, is_visible, status, status_reason, created_at, updated_at",
-      { count: "exact" },
-    )
-    .eq("status", etat)
-    .order("updated_at", { ascending: false })
-    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  //
+  // ⚠️ `identity_verified` arrive avec la migration mobile `0136`, qui n'est
+  // pas forcement appliquee sur le projet vise. La demander sans filet ferait
+  // repondre `42703` a toute la requete : l'ecran perdrait **la liste
+  // entiere** pour une coche. Meme degradation que `fetchGuardians()` plus
+  // haut — la colonne disparait, l'ecran reste.
+  const buildQuery = (columns: string) => {
+    let q = supabase
+      .from("player_profiles")
+      .select(columns, { count: "exact" })
+      .eq("status", etat)
+      .order("updated_at", { ascending: false })
+      .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+    // Filtre texte : sur les colonnes du profil joueur uniquement. L'email vit
+    // dans `profiles`, table jointe apres coup — le chercher ici demanderait
+    // une sous-requete pour un gain nul sur une file de vingt lignes. Les
+    // colonnes vivent dans `validations-shared.ts` parce que l'export CSV de
+    // cet ecran cherche dans les memes : un export « avec les filtres de
+    // l'ecran » doit filtrer comme l'ecran.
+    if (search) q = q.or(orSearchClause(PLAYER_SEARCH_COLUMNS, search));
+    return q;
+  };
 
-  // Filtre texte : sur les colonnes du profil joueur uniquement. L'email vit
-  // dans `profiles`, table jointe apres coup — le chercher ici demanderait une
-  // sous-requete pour un gain nul sur une file de vingt lignes. Les colonnes
-  // vivent dans `validations-shared.ts` parce que l'export CSV de cet ecran
-  // cherche dans les memes : un export « avec les filtres de l'ecran » doit
-  // filtrer comme l'ecran.
-  if (search) query = query.or(orSearchClause(PLAYER_SEARCH_COLUMNS, search));
-
-  const { data, error, count } = await query;
-  const rows = data ?? [];
+  const withVerified = await buildQuery(`${PLAYER_COLUMNS}, identity_verified`);
+  const { data, error, count } =
+    withVerified.error?.code === "42703" ? await buildQuery(PLAYER_COLUMNS) : withVerified;
+  const rows = (data ?? []) as unknown as PlayerQueueRow[];
   const profiles = await fetchProfilesByIds(rows.map((row) => row.id));
   const ids = rows.length ? rows.map((row) => row.id) : [EMPTY_ID];
 

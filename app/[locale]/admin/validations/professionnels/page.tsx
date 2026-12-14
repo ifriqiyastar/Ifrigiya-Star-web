@@ -35,10 +35,43 @@ import { getAdminI18n } from "@/lib/i18n/admin";
 import { PROFESSIONAL_TYPE } from "@/lib/labels";
 import { displayName, fetchProfilesByIds } from "@/lib/queries/profiles";
 import { orSearchClause } from "@/lib/queries/search-term";
-import { EMPTY_ID, PAGE_SIZE, PRO_SEARCH_COLUMNS, validationStatus } from "@/lib/queries/validations-shared";
+import {
+  EMPTY_ID,
+  PAGE_SIZE,
+  PRO_DEFAULT_STATUS,
+  PRO_SEARCH_COLUMNS,
+  validationStatus,
+} from "@/lib/queries/validations-shared";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import type { ProDocumentRow } from "@/components/admin/validation-dossier";
+
+/**
+ * Une ligne de la file, telle que l'ecran la lit.
+ *
+ * ⚠️ Declaree a la main parce que la liste de colonnes est devenue une
+ * VARIABLE (degradation `documents_verified`) : supabase-js n'infere le type
+ * d'une ligne que depuis un littéral de `select()`.
+ */
+type ProQueueRow = {
+  id: string;
+  professional_type: string | null;
+  organization_name: string | null;
+  contact_full_name: string | null;
+  position_title: string | null;
+  country: string | null;
+  city: string | null;
+  status: string;
+  status_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  /** `0137`, absente tant que la migration mobile n'est pas appliquee. */
+  documents_verified?: boolean | null;
+};
+
+/** Les colonnes du compte professionnel, moins celle que `0137` ajoute. */
+const PRO_COLUMNS =
+  "id, professional_type, organization_name, contact_full_name, position_title, country, city, status, status_reason, created_at, updated_at";
 
 export async function generateMetadata(): Promise<Metadata> {
   const i18n = await getAdminI18n();
@@ -58,9 +91,15 @@ export default async function ValidationsProsPage({
     typeof resolved.q === "string" && resolved.q.trim() ? resolved.q.trim() : undefined;
   // L'etat demande, ramene a une valeur que la table connait — « en attente »
   // par defaut : c'est une file de travail, elle s'ouvre sur ce qui attend.
+  // ⚠️ MIGRATION MOBILE `0137` — plus aucun professionnel n'atteint
+  // `en_attente_validation` : s'ouvrir dessus donnerait un ecran vide pour
+  // toujours. Cet ecran est devenu l'annuaire des comptes professionnels, et
+  // il s'ouvre sur les comptes actifs. Ce qui attend une decision, ce sont les
+  // JUSTIFICATIFS, file `/admin/validations/justificatifs`.
   const etat = validationStatus(
     "profile",
     typeof resolved.etat === "string" ? resolved.etat : undefined,
+    PRO_DEFAULT_STATUS,
   );
   const exportQuery = new URLSearchParams({ file: "professionnels", etat });
   if (search) exportQuery.set("q", search);
@@ -73,8 +112,8 @@ export default async function ValidationsProsPage({
           { label: i18n.t("Validations"), href: i18n.path("/admin/validations/joueurs") },
           { label: i18n.t("Comptes professionnels") },
         ]}
-        title={i18n.t("Comptes professionnels a valider")}
-        description={i18n.t("Les clubs, academies, agents et recruteurs — en attente par defaut, les dossiers deja tranches se demandent dans le bandeau. Un professionnel valide peut organiser des Scout Days et signer des evaluations.")}
+        title={i18n.t("Comptes professionnels")}
+        description={i18n.t("Les clubs, academies, agents et recruteurs — actifs par defaut, les autres etats se demandent dans le bandeau. Un professionnel n'attend plus de validation pour acceder a la base joueurs : ce qui se decide ici, c'est de refuser ou de suspendre un compte. Les justificatifs s'examinent dans leur propre file.")}
         actions={
           /* L'export reprend l'etat affiche et, quand la file en a une, la
              recherche : exporter autre chose que ce qui est a l'ecran serait un
@@ -128,20 +167,25 @@ async function ProfessionalsQueue({
   const i18n = await getAdminI18n();
 
   const supabase = await createClient();
-  let query = supabase
-    .from("professional_profiles")
-    .select(
-      "id, professional_type, organization_name, contact_full_name, position_title, country, city, status, status_reason, created_at, updated_at",
-      { count: "exact" },
-    )
-    .eq("status", etat)
-    .order("updated_at", { ascending: false })
-    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  // ⚠️ `documents_verified` arrive avec la migration mobile `0137`, qui n'est
+  // pas forcement appliquee. La demander sans filet ferait repondre `42703` a
+  // toute la requete : l'ecran perdrait la LISTE ENTIERE pour une coche. Meme
+  // degradation que la file des joueurs.
+  const buildQuery = (columns: string) => {
+    let q = supabase
+      .from("professional_profiles")
+      .select(columns, { count: "exact" })
+      .eq("status", etat)
+      .order("updated_at", { ascending: false })
+      .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+    if (search) q = q.or(orSearchClause(PRO_SEARCH_COLUMNS, search));
+    return q;
+  };
 
-  if (search) query = query.or(orSearchClause(PRO_SEARCH_COLUMNS, search));
-
-  const { data, error, count } = await query;
-  const rows = data ?? [];
+  const withVerified = await buildQuery(`${PRO_COLUMNS}, documents_verified`);
+  const { data, error, count } =
+    withVerified.error?.code === "42703" ? await buildQuery(PRO_COLUMNS) : withVerified;
+  const rows = (data ?? []) as unknown as ProQueueRow[];
   const profiles = await fetchProfilesByIds(rows.map((row) => row.id));
 
   // Toutes les pieces du compte, pas seulement celles en attente : une piece
@@ -171,8 +215,8 @@ async function ProfessionalsQueue({
       <Panel>
         <PanelHeader
           icon={ShieldCheckIcon}
-          title={i18n.t("Comptes professionnels en attente")}
-          description={i18n.t("Verifier les justificatifs avant de valider : un compte valide accede a la base joueurs. Ouvrir une ligne charge son dossier a droite.")}
+          title={i18n.t("Comptes professionnels")}
+          description={i18n.t("Refuser ou suspendre sont les deux seuls leviers qui restent : ils ferment l'acces a la base joueurs, que l'inscription ouvre desormais seule. Ouvrir une ligne charge son dossier a droite.")}
         />
         {error ? <QueueError message={error.message} /> : null}
         {!rows.length && !error ? (
@@ -366,9 +410,10 @@ async function ProfessionalsQueue({
           />
 
           <ProfessionalDossier
-            pro={active}
+            pro={active as unknown as Record<string, string | null>}
             profile={activeProfile}
             documents={activeDocs as ProDocumentRow[]}
+            documentsVerified={active.documents_verified}
           />
         </DossierRail>
       ) : null}

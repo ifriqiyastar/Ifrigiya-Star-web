@@ -8,6 +8,8 @@ import { orSearchClause } from "@/lib/queries/search-term";
 import {
   PLAYER_SEARCH_COLUMNS,
   PRO_SEARCH_COLUMNS,
+  PLAYER_DEFAULT_STATUS,
+  PRO_DEFAULT_STATUS,
   validationStatus,
   type ValidationScope,
 } from "@/lib/queries/validations-shared";
@@ -56,6 +58,13 @@ const QUEUES = {
       "updated_at",
     ],
     filename: "profils-joueurs",
+    // ⚠️ MIGRATION MOBILE `0136` — le meme repli que l'ecran, et c'est la
+    // raison d'etre de ce champ. L'ecran des joueurs ne s'ouvre plus sur
+    // `en_attente_validation` (plus personne n'y arrive) : sans ce repli, un
+    // export demande sans `etat` rendrait un fichier VIDE pendant que l'ecran
+    // affiche des comptes — soit precisement l'« export different de ce qui
+    // est affiche » que l'en-tete de ce fichier interdit.
+    fallback: PLAYER_DEFAULT_STATUS,
   },
   professionnels: {
     table: "professional_profiles",
@@ -77,6 +86,9 @@ const QUEUES = {
       "updated_at",
     ],
     filename: "comptes-professionnels",
+    // ⚠️ Meme repli que la file joueurs, et pour la meme raison : depuis
+    // mobile `0137`, aucun professionnel n'atteint `en_attente_validation`.
+    fallback: PRO_DEFAULT_STATUS,
   },
   justificatifs: {
     table: "professional_documents",
@@ -127,7 +139,14 @@ export async function GET(request: NextRequest) {
     .from(queue.table)
     // `count` : le fichier doit pouvoir dire ce que le plafond laisse dehors.
     .select(queue.columns.join(","), { count: "exact" })
-    .eq("status", validationStatus(queue.scope, params.get("etat") ?? undefined))
+    .eq(
+      "status",
+      validationStatus(
+        queue.scope,
+        params.get("etat") ?? undefined,
+        "fallback" in queue ? queue.fallback : undefined,
+      ),
+    )
     .order(queue.orderBy, { ascending: false })
     .limit(EXPORT_LIMIT);
 

@@ -297,9 +297,28 @@ export async function PlayerDossier({
       </Section>
 
       <Section title={i18n.t("Piece d'identite (KYC)")}>
+        {/*
+          ⚠️⚠️ LA COCHE EST MONTREE A COTE DU DOSSIER, ET C'EST LE BUT.
+          Migration mobile `0136` : `player_profiles.identity_verified` est
+          posee par un TRIGGER depuis `identity_verifications.status`. Les deux
+          doivent s'accorder — une piece « validee » sans coche signifie que le
+          trigger n'a pas joue (migration non appliquee, ou ligne anterieure),
+          et le joueur n'a alors PAS le badge dans l'application alors que le
+          back-office affiche un dossier accepte. Lire les deux au meme endroit
+          est la seule facon de voir cet ecart.
+
+          ⚠️ `undefined` (colonne absente, `0136` non appliquee) ne vaut pas
+          « non verifie » : on n'affiche alors rien plutot qu'une absence de
+          coche qui serait une information fausse.
+        */}
+        {player.identity_verified === true ? (
+          <StatusPill tone="success">{i18n.t("Coche « identite verifiee » posee")}</StatusPill>
+        ) : player.identity_verified === false ? (
+          <StatusPill tone="neutral">{i18n.t("Coche « identite verifiee » absente")}</StatusPill>
+        ) : null}
         {!identity ? (
-          <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-            {i18n.t("Aucun dossier d'identite depose. Valider le profil ouvre l'acces a l'application sans qu'aucune piece n'ait ete verifiee.")}</p>
+          <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+            {i18n.t("Aucune piece d'identite deposee. Depuis la migration 0136 c'est un etat NORMAL : le compte est actif sans document, il lui manque seulement la coche « identite verifiee ».")}</p>
         ) : (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -448,10 +467,20 @@ export async function ProfessionalDossier({
   pro,
   profile,
   documents,
+  documentsVerified,
 }: {
   pro: Record<string, string | null>;
   profile?: ProfileSummary;
   documents: ProDocumentRow[];
+  /**
+   * `professional_profiles.documents_verified` (mobile `0137`).
+   *
+   * ⚠️ PROPRIETE A PART plutot qu'une colonne de `pro` : ce `Record` est type
+   * `string | null`, et l'elargir aux booleens casse les dix lectures qui s'en
+   * servent deja. ⚠️ `undefined` = colonne absente (migration non appliquee),
+   * ce qui ne vaut PAS « non verifie ».
+   */
+  documentsVerified?: boolean | null;
 }) {
   const i18n = await getAdminI18n();
 
@@ -508,9 +537,29 @@ export async function ProfessionalDossier({
       ) : null}
 
       <Section title={i18n.t("Justificatifs professionnels")}>
+        {/*
+          ⚠️⚠️ LA COCHE EST MONTREE A COTE DES PIECES, ET C'EST LE BUT.
+          Migration mobile `0137` : `professional_profiles.documents_verified`
+          est posee par un TRIGGER depuis `professional_documents.status`. Une
+          piece « validee » sans coche signifie que le trigger n'a pas joue, et
+          le joueur demarche par ce recruteur ne voit alors AUCUNE coche dans
+          sa conversation alors que le back-office affiche un dossier accepte.
+
+          ⚠️ `undefined` (colonne absente, `0137` non appliquee) ne vaut pas
+          « non verifie » : on n'affiche rien plutot qu'une information fausse.
+        */}
+        {documentsVerified === true ? (
+          <StatusPill tone="success">{i18n.t("Coche « justificatifs verifies » posee")}</StatusPill>
+        ) : documentsVerified === false ? (
+          <StatusPill tone="neutral">{i18n.t("Coche « justificatifs verifies » absente")}</StatusPill>
+        ) : null}
         {!documents.length ? (
-          <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-            {i18n.t("Aucun justificatif depose. Valider ce compte lui ouvre la base joueurs sans qu'aucune piece n'ait ete produite.")}</p>
+          <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning-foreground">
+            {/* ⚠️ CE N'EST PLUS UN AVERTISSEMENT AVANT DE VALIDER, C'EST UN
+                CONSTAT. Depuis `0137`, ce compte atteint DEJA la base joueurs
+                et peut deja contacter des joueurs majeurs : il n'y a plus de
+                geste a retenir, il y a un fait a connaitre. */}
+            {i18n.t("Aucun justificatif depose. Ce compte accede pourtant deja a la base joueurs et peut contacter des joueurs majeurs : depuis la migration 0137, l'inscription suffit. Seuls « refuser » et « suspendre » ferment cet acces.")}</p>
         ) : (
           <div className="space-y-2">
             {documents.map((document) => (

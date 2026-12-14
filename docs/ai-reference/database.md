@@ -139,10 +139,18 @@
   refresh token stays valid, so RLS (which does not check `is_active` for
   ordinary users) would still serve a direct API call. A real ban needs
   `auth.admin.updateUserById({ ban_duration })` with the service key.
-  **Reactivating does not restore access**: the RPC deliberately sends the
-  profile back to `en_attente_validation`, itself a blocking status, so the
-  dossier returns to the validation queue instead of being revalidated in
-  passing. The UI says so on both gestures.
+  **Reactivating does not restore access** — *for a professional*: the RPC
+  deliberately sends the profile back to `en_attente_validation`, itself a
+  blocking status, so the dossier returns to the validation queue instead of
+  being revalidated in passing.
+  ⚠️⚠️ **For a PLAYER, mobile `0136` had to change that**, and the reason is
+  the whole point: a player's validation queue no longer exists, so a
+  reactivated account would have stayed in `en_attente_validation` for ever —
+  **inside the app** (the mobile resolver lets that status through) yet
+  **invisible in search** (every visibility rule keys on `status = 'valide'`).
+  A silent hybrid state. `0136` patches `admin_set_account_active()` so a
+  reactivated player returns to `valide`; the professional branch is untouched
+  and a self-check refuses the migration if it was patched too.
 - **Publishing a Scout Day is a super-admin gesture.** Since the mobile repo's
   migration `0040`, a professional submits an event (`en_attente_validation`)
   and only `is_super_admin()` can move any Scout Day to `publie`; a refusal

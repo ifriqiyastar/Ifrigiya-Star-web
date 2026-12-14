@@ -235,10 +235,36 @@ everywhere.
 
 ## Business rules that are not visible in the code
 
-- **Validating a KYC document does not validate the account.**
+- ⚠️⚠️ **A PLAYER NO LONGER WAITS FOR ANYTHING** (mobile `0136`, Dec 2026).
+  Identity verification became **optional**: a player's account is active as
+  soon as the sporting profile is filled in, `player_profiles.status` defaults
+  to `valide` and now means *"this account is active"*, not *"this identity was
+  checked"*. **No player ever reaches `en_attente_validation` again** — any
+  query looking for it returns no rows, which reads as *"nothing is waiting"*
+  instead of *"this queue no longer exists"*. The player queue was therefore
+  removed from the bell and the rail; what still waits for a decision is the
+  **identity document**, in `/admin/validations/identite`.
+  ⚠️⚠️ **AND SO DOES A PROFESSIONAL** (mobile `0137`, same day): supporting
+  documents became optional too, `professional_profiles.status` defaults to
+  `valide`, and a recruiter **searches and contacts players from signup**. The
+  difference that matters: a player's `status` governs VISIBILITY, a
+  professional's governs **ACCESS** — the whole player database, via
+  `is_validated_professional()` (mobile `0058`). Signing up now opens it;
+  **`refuse` and `suspendu` are the only two levers left** on a recruiter, and
+  they really do close it. See
+  [`validations.md`](docs/ai-reference/validations.md).
+- **Validating a KYC document or a supporting document validates no account —
+  it awards the badge.**
   `identity_verifications.status` is a separate review from
-  `player_profiles.status` / `professional_profiles.status`; the two gestures
-  are deliberately exposed apart.
+  `player_profiles.status` / `professional_profiles.status`. Since mobile
+  `0136`, writing `valide` there makes the trigger `trg_sync_identity_verified`
+  set `player_profiles.identity_verified`, i.e. the "identity verified" check
+  recruiters see. ⚠️ Never write that column from here: the trigger
+  **recomputes** it from every document the player submitted, a flat update
+  would diverge on the first rejection following an acceptance. The same holds
+  for `setDocumentStatus()` and `professional_profiles.documents_verified`
+  (mobile `0137`) — and that badge is the only signal a player gets about the
+  recruiter contacting them, shown in the conversation header.
 - **Content moderation uses flags, not DELETE** (`is_hidden`, `is_deleted`),
   both reversible and both still visible to admins. Player videos and photos
   *are* really deleted — row plus storage object.
@@ -257,7 +283,9 @@ everywhere.
   missing axis unconditionally renders a player who scored zero on everything.
 - **Suspending an account is a product-level block, not an auth ban.** Nothing
   touches Supabase Auth, so a session already open keeps working; reactivating
-  deliberately sends the dossier back to the validation queue.
+  deliberately sends the dossier back to the validation queue. ⚠️ For a
+  **player**, that queue no longer exists (mobile `0136`): reactivating sends
+  the account straight back to `valide`.
 - **Message text is encrypted** since mobile `0022`: a plain `select` on
   `public.messages` returns empty bodies with no error at all.
 - **No nested PostgREST embeds toward `profiles`** — two FKs make the embed
