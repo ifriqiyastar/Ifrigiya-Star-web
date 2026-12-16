@@ -163,9 +163,22 @@ export function makeFormat(locale: AdminLocale = DEFAULT_ADMIN_LOCALE) {
    * Montants : la devise par defaut du projet est le TND (cf. les colonnes
    * `price_currency` / `currency`, `default 'TND'`).
    */
-  function formatAmount(amount: number | string | null | undefined, currency = "TND") {
+  /**
+   * ⚠️ `currency: null` VEUT DIRE « UNITE INCONNUE », et rend le montant NU.
+   * Le defaut reste le TND, devise du projet, mais il existe un cas ou on ne
+   * la connait pas : le repli mensuel de la vue mobile ne porte pas de
+   * colonne de devise, et son total peut en melanger plusieurs. Lui coller
+   * « TND » d'office est exactement ce qui faisait annoncer « 78,760 TND »
+   * pour 53,76 $ plus 25 DT. Un montant sans unite se lit ; un montant sous
+   * une fausse unite trompe.
+   */
+  function formatAmount(
+    amount: number | string | null | undefined,
+    currency: string | null = "TND",
+  ) {
     const value = typeof amount === "string" ? Number(amount) : amount;
     if (value == null || Number.isNaN(value)) return "—";
+    if (currency === null) return f.number.format(value);
     try {
       return new Intl.NumberFormat(LOCALE_TAG[locale], {
         style: "currency",

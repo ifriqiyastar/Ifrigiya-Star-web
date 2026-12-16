@@ -38,7 +38,7 @@ import { SignupPanel } from "@/components/admin/signup-panel";
 import { MiniMetric } from "@/components/admin/mini-metric";
 import { StatCard } from "@/components/admin/stat-card";
 import { getDashboard } from "@/lib/queries/dashboard";
-import { monthlySeries } from "@/lib/queries/dashboard-revenue";
+import { currencyTotals, monthlySeries } from "@/lib/queries/dashboard-revenue";
 import { type SignupStep } from "@/lib/queries/dashboard-signups";
 import { fetchQueueCounts } from "@/lib/queries/admin-queue";
 import { getAdminAccess, requireAdmin, type AdminPermission } from "@/lib/auth";
@@ -175,10 +175,35 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     : fill(d.lastDays, { days: period });
   const revenueSpan = periodRevenue ? periodSpan : d.last12Months;
 
+  /**
+   * ⚠️⚠️ LES DEVISES NE S'ADDITIONNENT PAS. `payments.currency` existe depuis
+   * l'origine et n'etait regarde nulle part : les revenus sommaient `amount`
+   * toutes devises confondues et l'ecran formatait le resultat en TND. Mesure
+   * sur ce projet : les seize paiements aboutis sont tous en USD, et la tuile
+   * affichait « 54 TND » pour 53,76 USD — la bonne somme sous la MAUVAISE
+   * unite. Le melange n'attendait qu'un paiement TND abouti. Les additionner
+   * demanderait un taux de change, absent de ce schema ; en inventer un
+   * mettrait a l'ecran un chiffre venu de nulle part.
+   *
+   * La tuile liste donc chaque devise, et le graphique — ou une barre empilee
+   * ne peut representer qu'une seule unite — est CADRE sur une devise, nommee
+   * a cote de ses chiffres.
+   */
+  const currencies = currencyTotals(series);
+  const requestedCurrency = typeof resolved.devise === "string" ? resolved.devise : null;
+  const activeCurrency =
+    currencies.find((entry) => entry.currency === requestedCurrency) ?? currencies[0] ?? null;
+  // Le repli mensuel ne sait pas ventiler : il rend une entree a devise vide.
+  // On ne nomme alors aucune devise plutot que d'en attribuer une d'office.
+  const currencyLabel = activeCurrency?.currency || null;
+  const currencySeries = activeCurrency
+    ? series.filter((row) => (row.currency ?? "") === activeCurrency.currency)
+    : series;
+
   // Le filtre de flux ne masque pas des barres : il retire la serie ecartee du
   // total comme du graphique, pour que le chiffre affiche corresponde a ce
   // qu'on voit.
-  const chartRows: RevenueRow[] = series.map((row) => ({
+  const chartRows: RevenueRow[] = currencySeries.map((row) => ({
     bucket: row.bucket,
     abonnement: flux === "scout_days" ? 0 : row.abonnement,
     scout_day: flux === "abonnements" ? 0 : row.scoutDay,
@@ -192,7 +217,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * l'historique. Le panier moyen etait donc mecaniquement sous-estime, et
    * d'autant plus que la periode etait courte.
    */
-  const chartTransactions = series.reduce(
+  const chartTransactions = currencySeries.reduce(
     (acc, row) =>
       acc +
       (flux === "scout_days" ? 0 : row.abonnementTx) +
@@ -203,11 +228,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
   // Le total de la tuile « Revenus encaisses » ignore le filtre de flux — la
   // tuile n'est pas dans le panneau qui le porte — mais vient bien de la meme
   // serie, donc de la meme fenetre.
-  const totalRevenue = series.reduce((acc, row) => acc + row.abonnement + row.scoutDay, 0);
-  const totalTransactions = series.reduce(
-    (acc, row) => acc + row.abonnementTx + row.scoutDayTx,
-    0,
-  );
+  // ⚠️ LE TOTAL DE LA TUILE EST CELUI D'UNE DEVISE, pas de toutes. Les autres
+  // sont listees a cote, sans jamais etre ajoutees.
+  const totalRevenue = activeCurrency?.total ?? 0;
+  const totalTransactions = activeCurrency?.transactions ?? 0;
 
   /**
    * L'evolution par rapport a la fenetre precedente, de duree ecoulee egale.
@@ -216,7 +240,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * precedent n'est pas « +100 % », c'est l'absence de point de comparaison —
    * et l'ecrire autrement inventerait une performance.
    */
-  const previousTotal = periodRevenue?.previousTotal ?? null;
+  // ⚠️ L'EVOLUTION SE CALCULE ENTRE DEUX MONTANTS DE MEME UNITE, ou pas du
+  // tout : on compare la devise affichee a elle-meme sur la fenetre
+  // precedente. `previousTotal`, qui somme au travers, n'est plus lue.
+  const previousTotal =
+    periodRevenue && activeCurrency
+      ? (periodRevenue.previousByCurrency.find(
+          (entry) => entry.currency === activeCurrency.currency,
+        )?.total ?? 0)
+      : null;
   /**
    * ⚠️ AUCUN POURCENTAGE QUAND LA PERIODE N'A RIEN ENCAISSE. La chute a zero
    * se CALCULE — c'est « -100 % » — mais elle ne s'explique pas : le montant
@@ -439,7 +471,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
         <StatCard
           label={d.revenue}
           value={formatNumber(Math.round(totalRevenue))}
-          unit="TND"
+          // ⚠️ PLUS DE « TND » EN DUR. C'etait l'endroit exact du mensonge :
+          // la valeur sommait des USD et des TND, et l'unite affirmait TND.
+          // `undefined` quand la source ne sait pas ventiler — mieux vaut pas
+          // d'unite qu'une unite fausse.
+          unit={currencyLabel ?? undefined}
           icon={WalletIcon}
           accent="tertiary"
           // Une evolution plutot qu'un rappel de statut : « Statut reussi »
@@ -462,7 +498,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                 : "brand"
               : "neutral"
           }
-          hint={d.revenueHint}
+          // Les autres devises encaissees, posees a cote — jamais ajoutees.
+          hint={
+            currencies.length > 1
+              ? fill(d.revenueOtherCurrencies, {
+                  list: currencies
+                    .filter((entry) => entry.currency !== activeCurrency?.currency)
+                    .map((entry) => formatAmount(entry.total, entry.currency || null))
+                    .join(" · "),
+                })
+              : d.revenueHint
+          }
           footNote={revenueSpan}
           href={href("/admin/finances/paiements")}
         />
@@ -638,7 +684,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                   // ne doit pas remettre le graphique voisin a son pas par
                   // defaut.
                   href={i18n.path(
-                    `/admin?periode=${period}${tab.value === "tous" ? "" : `&flux=${tab.value}`}&pas=${signupStep}`,
+                    `/admin?periode=${period}${tab.value === "tous" ? "" : `&flux=${tab.value}`}&pas=${signupStep}${currencyLabel ? `&devise=${currencyLabel}` : ""}`,
                   )}
                   className={cn(
                     "micro-label inline-flex min-h-9 shrink-0 items-center gap-1 rounded px-2.5 py-1 transition-colors sm:min-h-0",
@@ -656,12 +702,44 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
             </div>
           </div>
 
+          {/* ⚠️ UNE BARRE EMPILEE NE PEUT REPRESENTER QU'UNE SEULE UNITE :
+              le graphique est cadre sur une devise, et ces pastilles disent
+              laquelle. Elles n'apparaissent que si le projet encaisse dans
+              plusieurs devises — ce qui, pour un projet a devise unique, ne
+              change rien a l'ecran. Des liens, comme les onglets de flux
+              juste au-dessus : meme panneau, meme mecanique. */}
+          {currencies.length > 1 ? (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="micro-label text-muted-foreground">{d.revenueCurrency}</span>
+              {currencies.map((entry) => (
+                <Link
+                  key={entry.currency || "inconnue"}
+                  href={i18n.path(
+                    `/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${signupStep}&devise=${entry.currency}`,
+                  )}
+                  aria-current={
+                    entry.currency === activeCurrency?.currency ? "page" : undefined
+                  }
+                  className={cn(
+                    "micro-label inline-flex items-center gap-1 rounded px-2 py-1 transition-colors",
+                    entry.currency === activeCurrency?.currency
+                      ? "bg-muted font-bold text-brand"
+                      : "bg-accent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {entry.currency || d.revenueCurrencyUnknown}
+                  <LinkPendingIcon className="size-3" />
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
           {/* Trois mesures avant la courbe. Elles suivent le filtre de flux :
               le « revenu brut » affiche est celui des barres visibles. */}
           <div className="grid grid-cols-3 gap-2 rounded-lg bg-background/60 p-3 sm:gap-3">
             <MiniMetric
               label={d.grossRevenue}
-              value={formatAmount(chartTotal)}
+              value={formatAmount(chartTotal, currencyLabel)}
               hint={revenueSpan}
             />
             {/* ⚠️ Montant ET nombre de transactions sortent de `chartTransactions`
@@ -670,7 +748,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                 le panier d'autant plus que la periode etait courte. */}
             <MiniMetric
               label={d.averageBasket}
-              value={chartTransactions ? formatAmount(chartTotal / chartTransactions) : "—"}
+              value={
+                chartTransactions
+                  ? formatAmount(chartTotal / chartTransactions, currencyLabel)
+                  : "—"
+              }
               hint={fill(d.basketHint, { count: formatNumber(chartTransactions) })}
             />
             <MiniMetric
@@ -692,7 +774,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
           </div>
 
           <div className="mt-3 flex-1 overflow-hidden rounded-lg bg-background">
-            <RevenueChart rows={chartRows} granularity={granularity} />
+            <RevenueChart
+              rows={chartRows}
+              granularity={granularity}
+              currency={currencyLabel}
+            />
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">

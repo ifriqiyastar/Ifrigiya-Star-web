@@ -15,11 +15,21 @@ export type RevenueBucket = "jour" | "semaine" | "mois";
 export type RevenueSeriesRow = {
   /** Debut du pas, horodatage ISO. */
   bucket: string | null;
+  /**
+   * La devise de la ligne. ⚠️ `null` quand la source ne sait pas ventiler —
+   * le repli mensuel de la vue mobile n'a pas de colonne de devise. L'ecran
+   * le dit alors, au lieu d'attribuer d'office une devise a un total qui en
+   * melange peut-etre plusieurs.
+   */
+  currency: string | null;
   abonnement: number;
   scoutDay: number;
   abonnementTx: number;
   scoutDayTx: number;
 };
+
+/** Un montant et son unite. ⚠️ Jamais additionne a un montant d'une autre. */
+export type CurrencyTotal = { currency: string; total: number; transactions?: number };
 
 /**
  * Les revenus **reellement fenetres sur la periode demandee**, tels que
@@ -43,7 +53,16 @@ export type PeriodRevenue = {
   /** Borne basse reelle de la fenetre, calee sur un pas entier. */
   from: string;
   rows: RevenueSeriesRow[];
-  /** Meme duree ecoulee, juste avant `from` — pour l'evolution. */
+  /**
+   * Meme duree ecoulee, juste avant `from`, **par devise** : une evolution
+   * se calcule entre deux montants de MEME unite, ou pas du tout.
+   */
+  previousByCurrency: CurrencyTotal[];
+  /**
+   * ⚠️ SOMME AU TRAVERS DES DEVISES — conservee pour ne pas casser un
+   * appelant qui n'aurait pas suivi, et a ne plus lire. C'est elle qui
+   * faisait annoncer « 78,760 TND » pour 53,76 $ plus 25 DT.
+   */
   previousTotal: number;
   /** Paiements crees dans la fenetre, tous statuts / aboutis. */
   paymentsTotal: number;
@@ -54,9 +73,11 @@ export type PeriodRevenue = {
 export type RawRevenueKeys = {
   revenue_bucket?: string;
   revenue_from?: string;
+  revenue_previous?: { currency: string; total: number | string | null }[] | null;
   revenue_series?:
     | {
         bucket: string;
+        currency?: string | null;
         abonnement: number | string | null;
         scout_day: number | string | null;
         abonnement_tx: number | string | null;
@@ -101,10 +122,15 @@ export function periodRevenueFromRow(row: RawRevenueKeys): PeriodRevenue | null 
     from: row.revenue_from,
     rows: series.map((entry) => ({
       bucket: entry.bucket,
+      currency: entry.currency ?? null,
       abonnement: Number(entry.abonnement ?? 0),
       scoutDay: Number(entry.scout_day ?? 0),
       abonnementTx: Number(entry.abonnement_tx ?? 0),
       scoutDayTx: Number(entry.scout_day_tx ?? 0),
+    })),
+    previousByCurrency: (row.revenue_previous ?? []).map((entry) => ({
+      currency: entry.currency,
+      total: Number(entry.total ?? 0),
     })),
     previousTotal: Number(row.revenue_previous_total ?? 0),
     paymentsTotal: Number(row.payments_period_total ?? 0),
@@ -138,7 +164,7 @@ export function monthlySeries(
     const key = row.mois ?? "inconnu";
     const current =
       byMonth.get(key) ??
-      { bucket: row.mois, abonnement: 0, scoutDay: 0, abonnementTx: 0, scoutDayTx: 0 };
+      { bucket: row.mois, currency: null, abonnement: 0, scoutDay: 0, abonnementTx: 0, scoutDayTx: 0 };
     const amount = Number(row.revenu_encaisse ?? 0);
     const transactions = Number(row.nb_transactions_reussies ?? 0);
     if (row.payment_type === "abonnement") {
@@ -154,4 +180,52 @@ export function monthlySeries(
   return [...byMonth.values()]
     .sort((a, b) => (a.bucket ?? "").localeCompare(b.bucket ?? ""))
     .slice(-12);
+}
+
+/**
+ * Les montants encaisses **par devise**, du plus gros au plus petit.
+ *
+ * ⚠️⚠️ ON N'ADDITIONNE JAMAIS AU TRAVERS DES DEVISES. `payments.currency`
+ * existe depuis l'origine et n'etait regarde nulle part : les revenus
+ * sommaient `amount` toutes devises confondues et l'ecran formatait le
+ * resultat en TND.
+ *
+ * Mesure sur le projet le 2026-12-16 : les seize paiements aboutis sont
+ * tous en USD, et « Revenus encaisses » affichait « 54 TND » pour
+ * 53,76 USD — la bonne somme sous la MAUVAISE unite. Le melange n'attendait
+ * qu'un paiement : un reglement de 25 TND existe deja et n'echappe au total
+ * que par son statut, hors de la definition du revenu. Les additionner
+ * demanderait un taux de change ; il n'y en a pas dans ce schema, et en
+ * inventer un mettrait a l'ecran un chiffre venu de nulle part.
+ *
+ * `currency: null` — le repli mensuel, qui ne sait pas ventiler — est
+ * regroupe sous une entree a devise vide : l'appelant la reconnait et
+ * s'abstient alors de nommer une devise.
+ */
+export function currencyTotals(
+  rows: RevenueSeriesRow[],
+  flux: "tous" | "abonnements" | "scout_days" = "tous",
+): CurrencyTotal[] {
+  const byCurrency = new Map<string, CurrencyTotal>();
+
+  for (const row of rows) {
+    const key = row.currency ?? "";
+    const current = byCurrency.get(key) ?? { currency: key, total: 0, transactions: 0 };
+    if (flux !== "scout_days") {
+      current.total += row.abonnement;
+      current.transactions = (current.transactions ?? 0) + row.abonnementTx;
+    }
+    if (flux !== "abonnements") {
+      current.total += row.scoutDay;
+      current.transactions = (current.transactions ?? 0) + row.scoutDayTx;
+    }
+    byCurrency.set(key, current);
+  }
+
+  // ⚠️ Une devise sans le moindre encaissement sur la fenetre ne figure pas :
+  // la trame du temps lui donne pourtant une ligne par pas, toutes a zero,
+  // et l'afficher ferait croire a une devise active.
+  return [...byCurrency.values()]
+    .filter((entry) => entry.total > 0 || (entry.transactions ?? 0) > 0)
+    .sort((a, b) => b.total - a.total);
 }

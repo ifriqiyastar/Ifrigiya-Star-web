@@ -322,7 +322,10 @@
     "signupsStepWeek": "Week",
     "signupsStepMonth": "Month",
     "signupsStepYear": "Year",
-    "revenueNone": "Nothing collected in this period"
+    "revenueNone": "Nothing collected in this period",
+    "revenueOtherCurrencies": "Also collected: {list} — no all-currency total",
+    "revenueCurrency": "Currency",
+    "revenueCurrencyUnknown": "Not broken down"
   },
   "finances": {
     "monthLabel": "Month shown",

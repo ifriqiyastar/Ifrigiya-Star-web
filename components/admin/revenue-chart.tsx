@@ -30,11 +30,18 @@ export type RevenueRow = {
 export async function RevenueChart({
   rows,
   granularity = "mois",
-  currency = "TND",
+  currency,
 }: {
   rows: RevenueRow[];
   granularity?: RevenueBucket;
-  currency?: string;
+  /**
+   * ⚠️ PLUS DE DEFAUT A « TND ». Le graphique recevait des montants de
+   * devises melangees et les etiquetait tous en TND. Il ne trace plus
+   * qu'une devise a la fois, et son appelant la nomme ; `undefined` quand
+   * la source ne sait pas ventiler — mieux vaut pas d'unite qu'une unite
+   * fausse.
+   */
+  currency?: string | null;
 }) {
   const [locale, dict] = await Promise.all([getAdminLocale(), getAdminDict()]);
   const { formatAmount, formatMonth, formatShortDay } = makeFormat(locale);

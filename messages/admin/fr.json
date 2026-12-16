@@ -322,7 +322,10 @@
     "signupsStepWeek": "Semaine",
     "signupsStepMonth": "Mois",
     "signupsStepYear": "Annee",
-    "revenueNone": "Aucun encaissement sur la periode"
+    "revenueNone": "Aucun encaissement sur la periode",
+    "revenueOtherCurrencies": "Aussi encaisse : {list} — pas de total toutes devises",
+    "revenueCurrency": "Devise",
+    "revenueCurrencyUnknown": "Non ventilee"
   },
   "finances": {
     "monthLabel": "Mois affiche",
