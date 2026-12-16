@@ -321,7 +321,8 @@
     "signupsStepDay": "Day",
     "signupsStepWeek": "Week",
     "signupsStepMonth": "Month",
-    "signupsStepYear": "Year"
+    "signupsStepYear": "Year",
+    "revenueNone": "Nothing collected in this period"
   },
   "finances": {
     "monthLabel": "Month shown",

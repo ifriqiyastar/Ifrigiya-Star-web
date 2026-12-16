@@ -217,14 +217,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * et l'ecrire autrement inventerait une performance.
    */
   const previousTotal = periodRevenue?.previousTotal ?? null;
+  /**
+   * ⚠️ AUCUN POURCENTAGE QUAND LA PERIODE N'A RIEN ENCAISSE. La chute a zero
+   * se CALCULE — c'est « -100 % » — mais elle ne s'explique pas : le montant
+   * affiche juste au-dessus vaut deja zero, et le pourcentage n'ajoute qu'un
+   * air d'effondrement a une periode simplement vide. Sur une plateforme ou
+   * les encaissements sont rares, c'est le cas le plus frequent, et il
+   * alarmait sans rien apprendre. La tuile dit le fait.
+   */
   const revenueDelta =
-    previousTotal === null
+    totalRevenue === 0 || previousTotal === null
       ? null
       : previousTotal > 0
         ? Math.round(((totalRevenue - previousTotal) / previousTotal) * 100)
-        : totalRevenue > 0
-          ? "sans-precedent"
-          : null;
+        : "sans-precedent";
 
   /**
    * ⚠️ LES INSCRIPTIONS SONT UNE SERIE OU RIEN — jamais un zero. `signups`
@@ -441,11 +447,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
           // fenetre precedente de meme duree ecoulee, et disparait quand il n'y
           // a rien a comparer.
           delta={
-            revenueDelta === null
-              ? d.statusSucceeded
-              : revenueDelta === "sans-precedent"
-                ? d.noPrevious
-                : `${revenueDelta > 0 ? "+" : ""}${formatNumber(revenueDelta)} %`
+            totalRevenue === 0
+              ? d.revenueNone
+              : revenueDelta === null
+                ? d.statusSucceeded
+                : revenueDelta === "sans-precedent"
+                  ? d.noPrevious
+                  : `${revenueDelta > 0 ? "+" : ""}${formatNumber(revenueDelta)} %`
           }
           deltaTone={
             typeof revenueDelta === "number"

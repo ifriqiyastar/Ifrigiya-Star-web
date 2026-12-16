@@ -321,7 +321,8 @@
     "signupsStepDay": "Jour",
     "signupsStepWeek": "Semaine",
     "signupsStepMonth": "Mois",
-    "signupsStepYear": "Annee"
+    "signupsStepYear": "Annee",
+    "revenueNone": "Aucun encaissement sur la periode"
   },
   "finances": {
     "monthLabel": "Mois affiche",
