@@ -58,7 +58,7 @@ Module._load = function (name, ...args) {
   return load.call(this, name, ...args);
 };
 
-const { onceMoreForTest } = require('../lib/auth.ts');
+const { onceMoreForTest, isRejectedTokenForTest, isClockSkewedTokenForTest } = require('../lib/auth.ts');
 
 // Une panne de transport se reconnait a l'absence de `code` : `supabase-js`
 // remonte l'erreur d'`undici` telle quelle.
@@ -107,4 +107,51 @@ test('une erreur SQL ne se rejoue pas, et le chemin heureux ne paie rien', async
     return Promise.resolve({ data: 'ok', error: null });
   });
   assert.equal(appels, 1, 'le chemin heureux paie un aller-retour de plus');
+});
+
+// ⚠️ CE QUI FAIT ECHOUER CE BLOC SI LE DEFAUT REVIENT : faire rendre `false`
+// a `isRejectedToken()` — le premier cas tombe, et avec lui la garantie
+// qu'un jeton refuse ne se lit plus « compte introuvable ». Elargir
+// `isClockSkewedToken()` a tout jeton refuse — le troisieme cas tombe, et
+// un jeton EXPIRE serait rejoue pour rien.
+//
+// Ce qu'il ne couvre PAS : la redirection elle-meme. `loadAdminGuard()` et
+// `requireAdmin()` appellent `redirect("/connexion?erreur=session-refusee")`,
+// ce qui demande le runtime de Next ; c'est verifie a la lecture.
+const SKEW = { code: 'PGRST301', message: 'JWT issued at future' };
+const EXPIRED = { code: 'PGRST301', message: 'JWT expired' };
+
+test('un jeton refuse est reconnu, et ne se confond ni avec une panne ni avec du SQL', () => {
+  // Le defaut d'origine : `admin_guard: JWT issued at future` rendait `null`,
+  // le chemin long relisait `profiles` avec le meme jeton, echouait pareil,
+  // et concluait « compte introuvable » — un administrateur deconnecte a qui
+  // l'on annonce que son compte a ete supprime.
+  assert.equal(isRejectedTokenForTest(SKEW), true);
+  assert.equal(isRejectedTokenForTest(EXPIRED), true);
+  assert.equal(isRejectedTokenForTest(SQL), false, 'un 42501 n\'est pas un jeton refuse');
+  assert.equal(isRejectedTokenForTest(TRANSPORT), false, 'une coupure non plus');
+  assert.equal(isRejectedTokenForTest(null), false);
+});
+
+test('seul le jeton date dans l\'AVENIR se rejoue ; un jeton expire, non', async () => {
+  // Une horloge d'une seconde d'avance guerit au second essai. Une
+  // expiration, non : la rejouer paierait un aller-retour pour le meme
+  // refus, et la seule issue est une reconnexion.
+  assert.equal(isClockSkewedTokenForTest(SKEW), true);
+  assert.equal(isClockSkewedTokenForTest(EXPIRED), false);
+
+  let appels = 0;
+  const decalage = () => {
+    appels += 1;
+    return Promise.resolve(appels === 1 ? { data: null, error: SKEW } : { data: 'ok', error: null });
+  };
+  assert.deepEqual(await onceMoreForTest(decalage), { data: 'ok', error: null });
+  assert.equal(appels, 2, 'un jeton date dans l\'avenir doit etre rejoue une fois');
+
+  appels = 0;
+  await onceMoreForTest(() => {
+    appels += 1;
+    return Promise.resolve({ data: null, error: EXPIRED });
+  });
+  assert.equal(appels, 1, 'un jeton expire a ete rejoue pour rien');
 });

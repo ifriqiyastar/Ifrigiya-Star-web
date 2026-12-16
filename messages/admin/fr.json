@@ -2423,7 +2423,8 @@
     "captchaRequired": "Confirmez d'abord que vous n'êtes pas un robot.",
     "captchaRejected": "La vérification anti-robot a été refusée. Réessayez.",
     "captchaFailed": "La vérification anti-robot n'a pas pu se charger.",
-    "captchaRetry": "Réessayer"
+    "captchaRetry": "Réessayer",
+    "errorSessionRejected": "Votre session n'a pas ete acceptee par la base de donnees. Reconnectez-vous ; si cela se reproduit, l'horloge du serveur d'authentification est probablement en cause."
   },
   "passwordReset": {
     "metaTitle": "Mot de passe oublié",

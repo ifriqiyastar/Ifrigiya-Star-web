@@ -111,6 +111,37 @@ function isTransportFailure(error: { code?: string } | null): boolean {
 }
 
 /**
+ * Le jeton de session a ete REFUSE par PostgREST — ce qui n'est ni une
+ * panne de lien, ni un compte supprime.
+ *
+ * ⚠️⚠️ SANS CETTE DISTINCTION, UN JETON REFUSE SE LISAIT « COMPTE
+ * INTROUVABLE ». Observe en developpement : `admin_guard: JWT issued at
+ * future`. La garde rapide rendait `null`, donc l'appelant reprenait le
+ * chemin long — qui relit `profiles` AVEC LE MEME JETON, echoue pareil, et
+ * dont la branche d'echec conclut « session orpheline ». L'administrateur
+ * etait renvoye vers `/connexion` avec, pour toute explication, que son
+ * compte avait probablement ete supprime. C'est exactement le defaut deja
+ * paye sur les coupures reseau, par un autre chemin.
+ */
+function isRejectedToken(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === "PGRST301" || /\bJWT\b/i.test(error.message ?? "");
+}
+
+/**
+ * Le sous-cas qui se repare tout seul : un jeton date dans l'AVENIR.
+ *
+ * PostgREST compare `iat` a sa propre horloge, sans tolerance. Quand le
+ * serveur d'authentification qui signe le jeton et celui qui le verifie ont
+ * une seconde d'ecart, un jeton tout juste rafraichi est refuse — puis
+ * accepte l'instant d'apres. Rejouer une fois suffit ; un jeton EXPIRE, lui,
+ * ne guerira pas d'une seconde chance et doit mener a une reconnexion.
+ */
+function isClockSkewedToken(error: { code?: string; message?: string } | null): boolean {
+  return isRejectedToken(error) && /issued at future|not yet valid/i.test(error?.message ?? "");
+}
+
+/**
  * Une seconde chance, et une seule, quand le lien tombe.
  *
  * ⚠️ **Une coupure d'une seconde ne doit pas valoir un ecran d'erreur.**
@@ -135,7 +166,10 @@ async function onceMore<T extends { error: { code?: string } | null }>(
   read: () => PromiseLike<T>,
 ): Promise<T> {
   const first = await read();
-  if (!isTransportFailure(first.error)) return first;
+  // Deux causes se rejouent : le lien qui tombe, et le jeton date d'une
+  // seconde dans l'avenir. Les deux ont disparu au deuxieme essai ; une
+  // erreur SQL, elle, rendrait la meme reponse en payant un aller-retour.
+  if (!isTransportFailure(first.error) && !isClockSkewedToken(first.error)) return first;
   await new Promise((resolve) => setTimeout(resolve, TRANSPORT_RETRY_MS));
   return read();
 }
@@ -146,6 +180,10 @@ async function onceMore<T extends { error: { code?: string } | null }>(
  * ne rejoue **pas** une erreur SQL.
  */
 export const onceMoreForTest = onceMore;
+
+/** Exposees pour la verification, comme `onceMore`. */
+export const isRejectedTokenForTest = isRejectedToken;
+export const isClockSkewedTokenForTest = isClockSkewedToken;
 
 /** Ce que l'ecran dit quand la base n'a pas repondu **deux fois**. */
 function databaseUnreachable(detail: string): Error {
@@ -172,6 +210,15 @@ const loadAdminGuard = cache(async function loadAdminGuard(): Promise<AdminGuard
     // avec pour explication que son compte n'existe pas, parce que le wifi
     // avait saute.
     if (isTransportFailure(error)) throw databaseUnreachable(error.message);
+    // ⚠️ NE PAS RENDRE `null` NON PLUS POUR UN JETON REFUSE : `null` veut
+    // dire « reprends le chemin long », et ce chemin relit `profiles` avec
+    // LE MEME JETON. Il echouerait pareil, et sa branche d'echec annonce un
+    // compte supprime. Un jeton refuse se dit, et se repare en se
+    // reconnectant.
+    if (isRejectedToken(error)) {
+      console.error("admin_guard, jeton refuse:", error.message);
+      redirect("/connexion?erreur=session-refusee");
+    }
     console.error("admin_guard:", error.message);
     return null;
   }
@@ -366,6 +413,15 @@ export const requireAdmin = cache(async function requireAdmin(): Promise<AdminSe
   // pour une raison legitime (migration absente) avant que la base cesse de
   // repondre. Une absence de reponse ne devient pas un compte supprime.
   if (error && isTransportFailure(error)) throw databaseUnreachable(error.message);
+  // ⚠️ Et le jeton peut etre refuse **ici** aussi, pour la meme raison : la
+  // garde rapide a pu rendre `null` legitimement (migration absente) avant
+  // que PostgREST n'ecarte le jeton. Un jeton refuse n'est pas un compte
+  // supprime, et le dire ainsi envoie l'administrateur chercher une fiche
+  // qui existe toujours.
+  if (error && isRejectedToken(error)) {
+    console.error("profils, jeton refuse:", error.message);
+    redirect("/connexion?erreur=session-refusee");
+  }
 
   // Session orpheline (ligne profiles supprimee a la main) : le JWT reste
   // valide cote appareil, il faut donc traiter ce cas explicitement.

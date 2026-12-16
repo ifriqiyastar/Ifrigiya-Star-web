@@ -2423,7 +2423,8 @@
     "captchaRequired": "Please confirm you are not a robot first.",
     "captchaRejected": "The bot protection check was rejected. Try again.",
     "captchaFailed": "The bot protection check could not load.",
-    "captchaRetry": "Try again"
+    "captchaRetry": "Try again",
+    "errorSessionRejected": "Your session was not accepted by the database. Sign in again; if it keeps happening, the authentication server's clock is the likely cause."
   },
   "passwordReset": {
     "metaTitle": "Forgotten password",

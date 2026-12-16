@@ -23,13 +23,20 @@ export default async function ConnexionPage({
   const [locale, dict] = await Promise.all([getAdminLocale(), getAdminDict()]);
   const d = dict.signIn;
 
-  // Les trois causes de renvoi vers cet ecran, dites du point de vue de
+  // Les causes de renvoi vers cet ecran, dites du point de vue de
   // l'utilisateur : aucune ne nomme de table ni de colonne, contrairement a
   // la premiere version.
+  //
+  // ⚠️ « session-refusee » EST DISTINCTE DE « compte-introuvable », et c'est
+  // tout l'interet : un jeton que la base ecarte — date dans l'avenir,
+  // expire — ne veut pas dire que la fiche du compte a ete supprimee. Les
+  // confondre envoyait l'administrateur chercher un compte qui existait
+  // toujours.
   const errors: Record<string, string> = {
     "acces-refuse": d.errorAccessDenied,
     "compte-introuvable": d.errorNoProfile,
     "compte-desactive": d.errorDeactivated,
+    "session-refusee": d.errorSessionRejected,
   };
   const message = typeof erreur === "string" ? errors[erreur] : undefined;
 
