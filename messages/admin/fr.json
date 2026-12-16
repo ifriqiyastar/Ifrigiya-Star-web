@@ -371,7 +371,11 @@
     "currencyRates": "Taux de change",
     "currencyRatesHint": "Un taux par devise encaissee : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
     "currencySave": "Enregistrer les taux",
-    "currencyNote": "Une devise sans taux n'est pas convertie et n'entre pas dans le total : l'ecran la nomme plutot que de la compter au hasard. Le taux est applique tel quel a tout l'historique, et sa date est affichee a cote des montants — un encaissement ancien converti au taux d'aujourd'hui dit ce qu'il vaudrait aujourd'hui, pas ce qu'il valait alors."
+    "currencyNote": "Une devise sans taux n'est pas convertie et n'entre pas dans le total : l'ecran la nomme plutot que de la compter au hasard. Le taux est applique tel quel a tout l'historique, et sa date est affichee a cote des montants — un encaissement ancien converti au taux d'aujourd'hui dit ce qu'il vaudrait aujourd'hui, pas ce qu'il valait alors.",
+    "currencyFetch": "Relever les taux du jour",
+    "currencyFetched": "Taux releves le {date} — {source}",
+    "currencyTyped": "Taux saisis a la main le {date}",
+    "currencyFetchHint": "Barème quotidien et gratuit. Une devise qu'il ne cote pas reste a saisir a la main."
   },
   "users": {
     "metaTitle": "Utilisateurs",
@@ -2272,7 +2276,13 @@
     "Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.": "Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.",
     "Aucune ligne modifiee : les taux n'ont pas ete enregistres.": "Aucune ligne modifiee : les taux n'ont pas ete enregistres.",
     "Montants presentes en {currency}.": "Montants presentes en {currency}.",
-    "Conversion desactivee : chaque devise garde sa ligne.": "Conversion desactivee : chaque devise garde sa ligne."
+    "Conversion desactivee : chaque devise garde sa ligne.": "Conversion desactivee : chaque devise garde sa ligne.",
+    "Indiquez d'abord la devise affichee, puis relevez les taux.": "Indiquez d'abord la devise affichee, puis relevez les taux.",
+    "Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.": "Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.",
+    "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.": "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.",
+    "Aucun taux exploitable n'a ete releve. Taux inchanges.": "Aucun taux exploitable n'a ete releve. Taux inchanges.",
+    "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.",
+    "Taux releves chez le fournisseur.": "Taux releves chez le fournisseur."
   },
   "validations": {
     "metaTitle": "Validations",

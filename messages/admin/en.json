@@ -371,7 +371,11 @@
     "currencyRates": "Exchange rates",
     "currencyRatesHint": "One rate per collected currency: “USD=0.92” means 1 USD = 0.92 of the displayed currency.",
     "currencySave": "Save the rates",
-    "currencyNote": "A currency with no rate is not converted and does not enter the total: the screen names it rather than counting it at a guess. The rate is applied as-is to the whole history, and its date is shown beside the amounts — an old payment converted at today's rate tells you what it would be worth today, not what it was worth then."
+    "currencyNote": "A currency with no rate is not converted and does not enter the total: the screen names it rather than counting it at a guess. The rate is applied as-is to the whole history, and its date is shown beside the amounts — an old payment converted at today's rate tells you what it would be worth today, not what it was worth then.",
+    "currencyFetch": "Fetch today's rates",
+    "currencyFetched": "Rates fetched on {date} — {source}",
+    "currencyTyped": "Rates entered by hand on {date}",
+    "currencyFetchHint": "A free, daily reference table. A currency it does not quote still has to be entered by hand."
   },
   "users": {
     "metaTitle": "Users",
@@ -2272,7 +2276,13 @@
     "Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.": "Unreadable rate: “{entry}”. Expected: USD=0.92, TND=0.29.",
     "Aucune ligne modifiee : les taux n'ont pas ete enregistres.": "No row changed: the rates were not saved.",
     "Montants presentes en {currency}.": "Amounts now shown in {currency}.",
-    "Conversion desactivee : chaque devise garde sa ligne.": "Conversion turned off: each currency keeps its own line."
+    "Conversion desactivee : chaque devise garde sa ligne.": "Conversion turned off: each currency keeps its own line.",
+    "Indiquez d'abord la devise affichee, puis relevez les taux.": "Set the displayed currency first, then fetch the rates.",
+    "Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.": "The provider did not answer in the requested currency. Rates unchanged.",
+    "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.": "The rate provider did not answer. The previous rates are kept.",
+    "Aucun taux exploitable n'a ete releve. Taux inchanges.": "No usable rate was fetched. Rates unchanged.",
+    "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Rates fetched. Not quoted by the provider: {list} — enter these by hand.",
+    "Taux releves chez le fournisseur.": "Rates fetched from the provider."
   },
   "validations": {
     "metaTitle": "Validations",

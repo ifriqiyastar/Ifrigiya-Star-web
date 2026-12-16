@@ -53,7 +53,7 @@ const {
   formatRates,
 } = require('../lib/currency-conversion.ts');
 
-const EUR = (rates, updatedAt = '2026-12-16T00:00:00Z') => ({ target: 'EUR', rates, updatedAt });
+const EUR = (rates, updatedAt = '2026-12-16T00:00:00Z') => ({ target: 'EUR', rates, updatedAt, source: null });
 const USD = { currency: 'USD', total: 53.76, transactions: 16 };
 const TND = { currency: 'TND', total: 25, transactions: 1 };
 
@@ -98,7 +98,7 @@ test('un taux nul, negatif ou illisible n\'est pas un taux', () => {
 
 test('sans devise de presentation, aucune conversion n\'a lieu', () => {
   // C'est le comportement de 202612160007 : chaque devise garde sa ligne.
-  assert.equal(convertTotals([USD, TND], { target: null, rates: {}, updatedAt: null }), null);
+  assert.equal(convertTotals([USD, TND], { target: null, rates: {}, updatedAt: null, source: null }), null);
 });
 
 test('une saisie de taux invalide est refusee, jamais avalee', () => {

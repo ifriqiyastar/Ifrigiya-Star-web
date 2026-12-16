@@ -56,7 +56,7 @@ export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("platform_settings")
-    .select("display_currency, exchange_rates, exchange_rates_updated_at")
+    .select("display_currency, exchange_rates, exchange_rates_updated_at, exchange_rates_source")
     .eq("id", true)
     .maybeSingle();
 
@@ -66,7 +66,7 @@ export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
     if (error && error.code !== "42P01" && error.code !== "42703") {
       console.error("currency conversion read:", error);
     }
-    return { target: null, rates: {}, updatedAt: null };
+    return { target: null, rates: {}, updatedAt: null, source: null };
   }
 
   const raw = (data.exchange_rates ?? {}) as Record<string, unknown>;
@@ -84,5 +84,6 @@ export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
     target: (data.display_currency as string | null) || null,
     rates,
     updatedAt: (data.exchange_rates_updated_at as string | null) ?? null,
+    source: (data.exchange_rates_source as string | null) ?? null,
   };
 }

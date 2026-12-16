@@ -6,6 +6,7 @@ import { makeErrors, fail, ok, type ActionResult } from "@/lib/actions/result";
 import { logAdminAction, requirePermission } from "@/lib/auth";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
 import { parseRates } from "@/lib/currency-conversion";
+import { ratesFromFeed, roundRates, type RateFeed } from "@/lib/currency-rates";
 import { SCOUT_DAY_NOTICE_MAX, SCOUT_DAY_NOTICE_MIN } from "@/lib/platform-settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -146,6 +147,8 @@ export async function setCurrencyConversion(formData: FormData): Promise<ActionR
         display_currency: target || null,
         exchange_rates: parsed.rates,
         exchange_rates_updated_at: new Date().toISOString(),
+        // Saisie a la main : pas de fournisseur a citer.
+        exchange_rates_source: null,
         updated_at: new Date().toISOString(),
         updated_by: admin.userId,
       },
@@ -171,5 +174,121 @@ export async function setCurrencyConversion(formData: FormData): Promise<ActionR
     target
       ? i18n.t("Montants presentes en {currency}.", { currency: target })
       : i18n.t("Conversion desactivee : chaque devise garde sa ligne."),
+  );
+}
+
+
+/**
+ * Le fournisseur public des taux. Gratuit, sans cle, barème quotidien, et
+ * il cote le dinar tunisien — ce que les taux de reference de la BCE ne
+ * font pas, leur liste s'arretant a vingt-neuf devises.
+ */
+const RATE_FEED_URL = "https://open.er-api.com/v6/latest/";
+
+/**
+ * Releve les taux chez le fournisseur et les enregistre.
+ *
+ * ⚠️ SEULES LES DEVISES REELLEMENT ENCAISSEES SONT RELEVEES. Le barème en
+ * cote cent soixante-six ; en stocker autant ferait un reglage illisible
+ * dont cent soixante-quatre lignes ne servent a rien, et donnerait
+ * l'illusion que la plateforme encaisse partout.
+ *
+ * ⚠️ RIEN N'EST ECRIT SI LA REPONSE N'EST PAS EXPLOITABLE. Un demi-barème
+ * enregistre serait pire que pas de barème du tout : l'ecran annoncerait
+ * des taux a jour en en omettant. Les anciens taux restent alors en place,
+ * avec leur date — vieux et dates vaut mieux que neufs et faux.
+ */
+export async function refreshCurrencyRates(): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+  const admin = await requirePermission("events.validate");
+  const supabase = await createClient();
+
+  const { data: settings } = await supabase
+    .from("platform_settings")
+    .select("display_currency, exchange_rates")
+    .eq("id", true)
+    .maybeSingle();
+
+  const target = (settings?.display_currency as string | null) ?? "";
+  if (!target) {
+    return fail(i18n.t("Indiquez d'abord la devise affichee, puis relevez les taux."));
+  }
+
+  // Les devises a relever : celles reellement encaissees, plus celles qui
+  // ont deja un taux (pour ne pas en perdre un pose a la main).
+  const { data: rows } = await supabase.from("payments").select("currency").limit(2000);
+  const wanted = [
+    ...new Set([
+      ...(rows ?? []).map((row) => String(row.currency ?? "TND").toUpperCase()),
+      ...Object.keys((settings?.exchange_rates ?? {}) as Record<string, unknown>),
+    ]),
+  ];
+
+  let feed: RateFeed | null = null;
+  try {
+    // `no-store` : un taux de change mis en cache serait un taux perime
+    // affiche comme frais.
+    const response = await fetch(`${RATE_FEED_URL}${encodeURIComponent(target)}`, {
+      cache: "no-store",
+    });
+    if (response.ok) feed = (await response.json()) as RateFeed;
+  } catch {
+    feed = null;
+  }
+
+  const parsed = ratesFromFeed(feed, target, wanted);
+  if ("error" in parsed) {
+    return fail(
+      parsed.error === "mismatch"
+        ? i18n.t("Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.")
+        : i18n.t("Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves."),
+    );
+  }
+
+  const rates = roundRates(parsed.rates);
+  if (!Object.keys(rates).length) {
+    return fail(i18n.t("Aucun taux exploitable n'a ete releve. Taux inchanges."));
+  }
+
+  const { data: saved, error } = await supabase
+    .from("platform_settings")
+    .upsert(
+      {
+        id: true,
+        exchange_rates: rates,
+        // ⚠️ L'HORODATAGE DU FOURNISSEUR, pas celui du clic : le barème est
+        // quotidien, et dater du clic annoncerait un taux plus frais qu'il
+        // ne l'est.
+        exchange_rates_updated_at: parsed.asOf
+          ? new Date(parsed.asOf).toISOString()
+          : new Date().toISOString(),
+        exchange_rates_source: parsed.provider ?? RATE_FEED_URL,
+        updated_at: new Date().toISOString(),
+        updated_by: admin.userId,
+      },
+      { onConflict: "id" },
+    )
+    .select("id");
+
+  if (error) return fail(makeErrors(i18n.locale).describeError(error));
+  if (!saved?.length) {
+    return fail(i18n.t("Aucune ligne modifiee : les taux n'ont pas ete enregistres."));
+  }
+
+  await logAdminAction("refresh_currency_rates", "platform_settings", "true", {
+    rates,
+    source: parsed.provider,
+    missing: parsed.missing,
+  });
+  revalidatePath("/[locale]/admin", "layout");
+
+  // ⚠️ Les devises non cotees sont DITES. Les taire ferait croire le barème
+  // complet, et le total les omettrait sans que rien ne l'explique.
+  return ok(
+    parsed.missing.length
+      ? i18n.t("Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.", {
+          list: parsed.missing.join(", "),
+        })
+      : i18n.t("Taux releves chez le fournisseur."),
   );
 }

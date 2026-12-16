@@ -8,11 +8,14 @@ import { LanguageChoice } from "@/components/admin/language-choice";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ServerForm } from "@/components/admin/server-form";
-import { setCurrencyConversion } from "@/lib/actions/platform-settings";
+import { ActionButton } from "@/components/admin/action-button";
+import { refreshCurrencyRates, setCurrencyConversion } from "@/lib/actions/platform-settings";
 import { formatRates } from "@/lib/currency-conversion";
 import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { requireAdmin } from "@/lib/auth";
-import { getAdminDict } from "@/lib/i18n/admin";
+import { fill, getAdminDict } from "@/lib/i18n/admin";
+import { makeFormat } from "@/lib/format";
+import { getAdminLocale } from "@/lib/i18n/admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dict = await getAdminDict();
@@ -35,7 +38,12 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ParametresPage() {
   await requireAdmin();
-  const [dict, conversion] = await Promise.all([getAdminDict(), fetchCurrencyConversion()]);
+  const [dict, conversion, locale] = await Promise.all([
+    getAdminDict(),
+    fetchCurrencyConversion(),
+    getAdminLocale(),
+  ]);
+  const { formatDateTime } = makeFormat(locale);
   const d = dict.settings;
 
   return (
@@ -98,7 +106,31 @@ export default async function ParametresPage() {
               />
               <p className="text-[0.6875rem] text-muted-foreground">{d.currencyRatesHint}</p>
             </div>
+
+            {/* ⚠️ LA PROVENANCE ET LA DATE, A COTE DES TAUX. Un taux qui
+                chiffre de l'argent doit pouvoir etre remonte a sa source, et
+                un barème quotidien vieux de six jours n'est pas un barème
+                d'aujourd'hui. Les taire laisserait croire a une fraicheur
+                que rien ne garantit. */}
+            {conversion.updatedAt ? (
+              <p className="text-[0.6875rem] text-muted-foreground">
+                {fill(conversion.source ? d.currencyFetched : d.currencyTyped, {
+                  date: formatDateTime(conversion.updatedAt),
+                  source: conversion.source ?? "",
+                })}
+              </p>
+            ) : null}
           </ServerForm>
+
+          {/* Le relevé automatique est un GESTE, pas un effet de bord d'un
+              affichage : une page qui ecrirait en se chargeant ferait varier
+              un chiffre d'argent sans que personne ne l'ait demande. */}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border/70 px-5 py-4">
+            <ActionButton action={refreshCurrencyRates} variant="outline">
+              {d.currencyFetch}
+            </ActionButton>
+            <span className="text-[0.6875rem] text-muted-foreground">{d.currencyFetchHint}</span>
+          </div>
         </Panel>
       </div>
 

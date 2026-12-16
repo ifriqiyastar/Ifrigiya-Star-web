@@ -25,6 +25,11 @@ export type CurrencyConversion = {
   rates: ExchangeRates;
   /** Quand les taux ont ete poses. Affiche a cote des montants convertis. */
   updatedAt: string | null;
+  /**
+   * Le fournisseur, ou `null` quand les taux ont ete tapes a la main. Un
+   * taux qui chiffre de l'argent doit pouvoir etre remonte a sa source.
+   */
+  source: string | null;
 };
 
 /** Un montant et son unite, avant conversion. */
