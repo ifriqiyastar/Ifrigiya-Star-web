@@ -33,6 +33,7 @@ import { DashboardPeriod } from "@/components/admin/dashboard-period";
 import { LinkPendingIcon } from "@/components/admin/link-pending-icon";
 import { firstAccessiblePath } from "@/components/admin/nav-items";
 import { PageHeader } from "@/components/admin/page-header";
+import { PlanPrice } from "@/components/admin/plan-price";
 import { Panel } from "@/components/admin/panel";
 import { RevenueChart, type RevenueRow } from "@/components/admin/revenue-chart";
 import { SignupPanel } from "@/components/admin/signup-panel";
@@ -1035,7 +1036,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                           {formatNumber(plan.activeCount)}
                         </span>
                         <span className="text-[0.6875rem] text-muted-foreground tabular-nums">
-                          {formatAmount(plan.priceAmount, plan.priceCurrency)}
+                          {/* Le prix converti, et le sien a cote : c'est
+                              celui-la qui sera preleve. */}
+                          <PlanPrice
+                            amount={plan.priceAmount}
+                            currency={plan.priceCurrency}
+                            conversion={conversion}
+                          />
                           {plan.billingPeriodMonths === 1
                             ? d.perMonth
                             : fill(d.perMonths, { count: plan.billingPeriodMonths })}

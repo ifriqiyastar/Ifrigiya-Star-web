@@ -67,6 +67,8 @@ import {
   getUserDossier,
   getUserFinances,
 } from "@/lib/queries/user-detail";
+import { convertedPrice } from "@/lib/currency-conversion";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { accountAvatarUrl } from "@/lib/queries/profiles";
 import { privateStorageUrl, storageUrl } from "@/lib/supabase/config";
 import { PREMIUM_MONTHS, PREMIUM_UNLIMITED } from "@/lib/premium-grant";
@@ -1048,7 +1050,12 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
 async function FinancesView({ profileId, role }: { profileId: string; role: string }) {
   const i18n = await getAdminI18n();
 
-  const data = await getUserFinances(profileId, role);
+  // Memoisee sur la duree du rendu : le prix des offres suit alors la meme
+  // devise que le reste du back-office.
+  const [data, conversion] = await Promise.all([
+    getUserFinances(profileId, role),
+    fetchCurrencyConversion(),
+  ]);
 
   const totalPaid = data.payments
     .filter((payment) => ["reussi", "active_manuellement"].includes(String(payment.status)))
@@ -1077,15 +1084,31 @@ async function FinancesView({ profileId, role }: { profileId: string; role: stri
   const paidPlans = rolePlans.filter((plan) => Number(plan.price_amount ?? 0) > 0);
   const grantablePlans = paidPlans.length ? paidPlans : rolePlans;
 
+  /**
+   * Le prix d'une offre, converti s'il y a lieu, **et le sien a cote**.
+   *
+   * ⚠️ LES DEUX. Le converti permet de comparer deux offres dans une meme
+   * liste ; l'original reste parce que c'est lui qui sera preleve — une
+   * offre a 990 TND affichee seulement « 298,02 € » laisserait croire que
+   * la plateforme facture en euro.
+   */
+  const planPriceLabel = (plan: Record<string, unknown>) => {
+    const amount = Number(plan.price_amount ?? 0);
+    const code = ((plan.price_currency as string | null) ?? "TND").toUpperCase();
+    const converted = convertedPrice(amount, code, conversion);
+    if (!converted) return i18n.format.formatAmount(amount, code);
+    const main = i18n.format.formatAmount(converted.value, converted.currency);
+    return converted.original
+      ? `${main} (${i18n.format.formatAmount(converted.original.value, converted.original.currency)})`
+      : main;
+  };
+
   const planOptions: PremiumOption[] = grantablePlans.map((plan) => ({
     value: String(plan.id),
     // Le tarif enregistre voyage avec le nom : deux offres professionnelles
     // ne se distinguent que par lui.
     label: Number(plan.price_amount ?? 0)
-      ? `${i18n.labels.label(PLAN_CODE, plan.code as string)} — ${i18n.format.formatAmount(
-          Number(plan.price_amount ?? 0),
-          (plan.price_currency as string | null) ?? undefined,
-        )}`
+      ? `${i18n.labels.label(PLAN_CODE, plan.code as string)} — ${planPriceLabel(plan)}`
       : i18n.labels.label(PLAN_CODE, plan.code as string),
   }));
 

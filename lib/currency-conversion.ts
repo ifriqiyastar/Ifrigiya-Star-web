@@ -181,3 +181,42 @@ export const COMMON_CURRENCIES = [
   "QAR",
   "XOF",
 ] as const;
+
+
+/**
+ * Un **prix** converti, qui garde son prix d'origine a cote.
+ *
+ * ⚠️⚠️ UN PRIX N'EST PAS UN AGREGAT, et c'est pourquoi cette fonction ne
+ * ressemble pas a `convertTotals()`. Un total encaisse est une mesure : le
+ * convertir repond a « combien cela fait-il, dans mon unite ». Un prix
+ * d'offre est un ENGAGEMENT : l'abonne est debite de 990 TND, pas de son
+ * equivalent en euro, et un ecran qui n'afficherait que la conversion
+ * laisserait croire que la plateforme facture en euro. Les deux voyagent
+ * donc ensemble — le converti pour comparer, l'original parce que c'est lui
+ * qu'on prelevera.
+ *
+ * Rend `null` quand il n'y a rien a convertir : pas de devise de
+ * presentation, ou aucun taux pour cette devise. L'appelant affiche alors le
+ * prix tel quel, ce qui reste exact.
+ */
+export function convertedPrice(
+  amount: number,
+  currency: string,
+  conversion: CurrencyConversion,
+): { value: number; currency: string; original: { value: number; currency: string } | null } | null {
+  const target = conversion.target?.toUpperCase();
+  if (!target) return null;
+
+  const code = (currency || target).toUpperCase();
+  const rate = rateFor(code, target, conversion.rates);
+  if (rate === null) return null;
+
+  return {
+    value: amount * rate,
+    currency: target,
+    // Deja dans la bonne unite, ou gratuit : repeter le prix a cote de
+    // lui-meme ne dirait rien, et « 0,00 € (0,00 TND) » encore moins — une
+    // offre gratuite l'est dans toutes les devises.
+    original: code === target || amount === 0 ? null : { value: amount, currency: code },
+  };
+}

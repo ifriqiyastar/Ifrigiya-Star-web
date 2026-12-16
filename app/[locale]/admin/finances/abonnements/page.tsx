@@ -14,6 +14,7 @@ import {
 } from "@/components/admin/finances/pieces";
 import { FilterBar } from "@/components/admin/filter-bar";
 import { PageHeader } from "@/components/admin/page-header";
+import { PlanPrice } from "@/components/admin/plan-price";
 import { Pagination } from "@/components/admin/pagination";
 import { Panel, PanelHeader } from "@/components/admin/panel";
 import { STACKED_ON_MOBILE } from "@/components/admin/table-stack";
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/table";
 import { setSubscriptionStatus } from "@/lib/actions/finances";
 import { requirePermission } from "@/lib/auth";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import { PLAN_CODE, SUBSCRIPTION_STATUS } from "@/lib/labels";
 import { emptyHistory, fetchAccountHistories } from "@/lib/queries/finance-history";
@@ -88,6 +90,10 @@ async function SubscriptionsQueue({
   path: string;
 }) {
   const i18n = await getAdminI18n();
+  // Memoisee sur la duree du rendu : la lire ici ne coute pas un
+  // aller-retour de plus, et le prix des offres suit alors la meme devise
+  // que le reste de l'ecran.
+  const conversion = await fetchCurrencyConversion();
 
   const supabase = await createClient();
   const page = Math.max(1, Number(params.page ?? 1) || 1);
@@ -223,12 +229,13 @@ async function SubscriptionsQueue({
                           : i18n.t("Offre inconnue")}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {plan
-                          ? i18n.format.formatAmount(
-                              plan.price_amount,
-                              plan.price_currency ?? "TND",
-                            )
-                          : null}
+                        {plan ? (
+                          <PlanPrice
+                            amount={Number(plan.price_amount ?? 0)}
+                            currency={plan.price_currency}
+                            conversion={conversion}
+                          />
+                        ) : null}
                         {/* ⚠️ UN FAIT, PAS UNE COMMANDE. Le nombre de
                             souscriptions etait porte par un bouton borde pose
                             sous le prix : trois lignes dans la cellule, et une
