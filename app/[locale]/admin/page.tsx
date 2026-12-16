@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { BreakdownMeter, type BreakdownRow } from "@/components/admin/breakdown-meter";
+import { CurrencySelect } from "@/components/admin/currency-select";
 import { DashboardPeriod } from "@/components/admin/dashboard-period";
 import { LinkPendingIcon } from "@/components/admin/link-pending-icon";
 import { firstAccessiblePath } from "@/components/admin/nav-items";
@@ -39,7 +40,8 @@ import { MiniMetric } from "@/components/admin/mini-metric";
 import { StatCard } from "@/components/admin/stat-card";
 import { getDashboard } from "@/lib/queries/dashboard";
 import { currencyTotals, monthlySeries } from "@/lib/queries/dashboard-revenue";
-import { convertTotals } from "@/lib/currency-conversion";
+import { COMMON_CURRENCIES, convertTotals } from "@/lib/currency-conversion";
+import { setDisplayCurrency } from "@/lib/actions/platform-settings";
 import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { type SignupStep } from "@/lib/queries/dashboard-signups";
 import { fetchQueueCounts } from "@/lib/queries/admin-queue";
@@ -204,6 +206,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * une etiquette « EUR » qui aurait l'air d'une mesure.
    */
   const converted = convertTotals(currencies, conversion);
+  // Les devises proposees dans l'en-tete : la liste ecrite, plus celles que
+  // la plateforme encaisse reellement — sans quoi on ne pourrait pas revenir
+  // afficher les montants dans leur propre unite.
+  const headerCurrencies = [
+    ...new Set([
+      ...(conversion.target ? [conversion.target] : []),
+      ...currencies.map((entry) => entry.currency).filter(Boolean),
+      ...COMMON_CURRENCIES,
+    ]),
+  ].sort();
   const requestedCurrency = typeof resolved.devise === "string" ? resolved.devise : null;
   const activeCurrency =
     currencies.find((entry) => entry.currency === requestedCurrency) ?? currencies[0] ?? null;
@@ -415,6 +427,20 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
   return (
     <>
       <PageHeader
+        // ⚠️ EN HAUT A GAUCHE, ET PAS DANS `actions` : ce selecteur gouverne
+        // ce que l'ecran MONTRE — l'unite de tous ses montants — la ou les
+        // actions a droite font quelque chose. Et c'est un reglage de
+        // PLATEFORME : il vaut pour tous les administrateurs, pas pour
+        // l'onglet courant.
+        leading={
+          <CurrencySelect
+            action={setDisplayCurrency}
+            value={conversion.target ?? ""}
+            options={headerCurrencies}
+            label={d.revenueCurrency}
+            noneLabel={dict.settings.currencyNone}
+          />
+        }
         breadcrumb={[
           { label: d.home, href: href("/admin") },
           { label: d.current },

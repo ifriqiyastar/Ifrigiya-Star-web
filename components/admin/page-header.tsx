@@ -22,6 +22,7 @@ export async function PageHeader({
   meta,
   description,
   actions,
+  leading,
   className,
 }: {
   /** Chemin de section. Le dernier element est la page courante, en lime. */
@@ -36,6 +37,15 @@ export async function PageHeader({
   meta?: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
+  /**
+   * Un controle pose EN HAUT A GAUCHE, avant le fil d'ariane.
+   *
+   * Distinct d'`actions`, qui vit a droite : ce qui se met ici gouverne ce
+   * que l'ecran MONTRE — la devise des montants, par exemple — tandis que
+   * les actions font quelque chose. Les melanger mettrait un reglage
+   * d'affichage a cote d'un bouton d'export.
+   */
+  leading?: React.ReactNode;
   className?: string;
 }) {
   // Composant serveur : il lit le dictionnaire plutot que de se faire passer
@@ -46,6 +56,7 @@ export async function PageHeader({
   return (
     <div className={cn("flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between", className)}>
       <div className="min-w-0 space-y-1.5">
+        {leading ? <div className="pb-0.5">{leading}</div> : null}
         {crumbs.length ? (
           <nav aria-label={dict.common.breadcrumb} className="flex flex-wrap items-center gap-1.5">
             {crumbs.map((crumb, index) => {
