@@ -327,7 +327,10 @@
     "revenueCurrency": "Currency",
     "revenueCurrencyUnknown": "Not broken down",
     "revenueConverted": "Converted — {rates}",
-    "revenueConvertedMissing": "Incomplete total: {list} has no exchange rate and is not counted"
+    "revenueConvertedMissing": "Incomplete total: {list} has no exchange rate and is not counted",
+    "revenueCurrencyNone": "No conversion",
+    "revenueCurrencyCollected": "Collected by the platform",
+    "revenueCurrencyOthers": "Other currencies"
   },
   "finances": {
     "monthLabel": "Month shown",

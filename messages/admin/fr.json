@@ -327,7 +327,10 @@
     "revenueCurrency": "Devise",
     "revenueCurrencyUnknown": "Non ventilee",
     "revenueConverted": "Converti — {rates}",
-    "revenueConvertedMissing": "Total incomplet : {list} sans taux de change, non compte"
+    "revenueConvertedMissing": "Total incomplet : {list} sans taux de change, non compte",
+    "revenueCurrencyNone": "Sans conversion",
+    "revenueCurrencyCollected": "Encaissees par la plateforme",
+    "revenueCurrencyOthers": "Autres devises"
   },
   "finances": {
     "monthLabel": "Mois affiche",

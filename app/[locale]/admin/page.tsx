@@ -206,16 +206,25 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * une etiquette « EUR » qui aurait l'air d'une mesure.
    */
   const converted = convertTotals(currencies, conversion);
-  // Les devises proposees dans l'en-tete : la liste ecrite, plus celles que
-  // la plateforme encaisse reellement — sans quoi on ne pourrait pas revenir
-  // afficher les montants dans leur propre unite.
-  const headerCurrencies = [
+  /**
+   * Les devises du selecteur, en deux groupes.
+   *
+   * Celles que la plateforme ENCAISSE d'abord : ce sont les seules ou
+   * choisir la devise revient, pour une partie des montants, a ne rien
+   * convertir du tout — donc a ne rien approximer. Les autres ne sont
+   * proposees que pour la lecture.
+   */
+  const collectedCurrencies = [
+    ...new Set(currencies.map((entry) => entry.currency).filter(Boolean)),
+  ].sort();
+  const otherCurrencies = [
     ...new Set([
       ...(conversion.target ? [conversion.target] : []),
-      ...currencies.map((entry) => entry.currency).filter(Boolean),
       ...COMMON_CURRENCIES,
     ]),
-  ].sort();
+  ]
+    .filter((code) => !collectedCurrencies.includes(code))
+    .sort();
   const requestedCurrency = typeof resolved.devise === "string" ? resolved.devise : null;
   const activeCurrency =
     currencies.find((entry) => entry.currency === requestedCurrency) ?? currencies[0] ?? null;
@@ -436,9 +445,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
           <CurrencySelect
             action={setDisplayCurrency}
             value={conversion.target ?? ""}
-            options={headerCurrencies}
+            collected={collectedCurrencies}
+            others={otherCurrencies}
             label={d.revenueCurrency}
-            noneLabel={dict.settings.currencyNone}
+            noneLabel={d.revenueCurrencyNone}
+            collectedLabel={d.revenueCurrencyCollected}
+            othersLabel={d.revenueCurrencyOthers}
           />
         }
         breadcrumb={[
