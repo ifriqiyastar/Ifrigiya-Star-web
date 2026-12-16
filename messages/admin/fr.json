@@ -325,7 +325,9 @@
     "revenueNone": "Aucun encaissement sur la periode",
     "revenueOtherCurrencies": "Aussi encaisse : {list} — pas de total toutes devises",
     "revenueCurrency": "Devise",
-    "revenueCurrencyUnknown": "Non ventilee"
+    "revenueCurrencyUnknown": "Non ventilee",
+    "revenueConverted": "Converti — {rates}",
+    "revenueConvertedMissing": "Total incomplet : {list} sans taux de change, non compte"
   },
   "finances": {
     "monthLabel": "Mois affiche",
@@ -361,7 +363,15 @@
     "description": "Les reglages personnels de votre session d'administration.",
     "languagePanel": "Langue de l'interface",
     "languagePanelDesc": "S'applique au back-office et au site public, sur cet appareil.",
-    "scopeNote": "Le choix est enregistre dans un cookie de ce navigateur. Il ne change ni la langue des autres administrateurs, ni celle des notifications envoyees aux membres depuis l'application mobile. Le back-office est servi en francais et en anglais ; le site public l'est aussi en arabe."
+    "scopeNote": "Le choix est enregistre dans un cookie de ce navigateur. Il ne change ni la langue des autres administrateurs, ni celle des notifications envoyees aux membres depuis l'application mobile. Le back-office est servi en francais et en anglais ; le site public l'est aussi en arabe.",
+    "currencyPanel": "Devise de presentation",
+    "currencyPanelDesc": "Les montants agreges du tableau de bord et des finances sont convertis dans cette devise.",
+    "currencyTarget": "Devise affichee",
+    "currencyTargetHint": "Trois lettres, par exemple EUR. Laissez vide pour afficher chaque devise sur sa propre ligne, sans conversion.",
+    "currencyRates": "Taux de change",
+    "currencyRatesHint": "Un taux par devise encaissee : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
+    "currencySave": "Enregistrer les taux",
+    "currencyNote": "Une devise sans taux n'est pas convertie et n'entre pas dans le total : l'ecran la nomme plutot que de la compter au hasard. Le taux est applique tel quel a tout l'historique, et sa date est affichee a cote des montants — un encaissement ancien converti au taux d'aujourd'hui dit ce qu'il vaudrait aujourd'hui, pas ce qu'il valait alors."
   },
   "users": {
     "metaTitle": "Utilisateurs",
@@ -2257,7 +2267,12 @@
     "Accorder": "Accorder",
     "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.": "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.",
     "Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.": "Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.",
-    "Encaisse en {currency}": "Encaisse en {currency}"
+    "Encaisse en {currency}": "Encaisse en {currency}",
+    "La devise s'ecrit en trois lettres, par exemple EUR.": "La devise s'ecrit en trois lettres, par exemple EUR.",
+    "Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.": "Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.",
+    "Aucune ligne modifiee : les taux n'ont pas ete enregistres.": "Aucune ligne modifiee : les taux n'ont pas ete enregistres.",
+    "Montants presentes en {currency}.": "Montants presentes en {currency}.",
+    "Conversion desactivee : chaque devise garde sa ligne.": "Conversion desactivee : chaque devise garde sa ligne."
   },
   "validations": {
     "metaTitle": "Validations",

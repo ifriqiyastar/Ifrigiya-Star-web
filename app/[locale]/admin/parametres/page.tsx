@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
-import { LanguagesIcon } from "lucide-react";
+import { CoinsIcon, LanguagesIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/admin/page-header";
 import { Panel, PanelHeader } from "@/components/admin/panel";
 import { NoteCards } from "@/components/admin/note-cards";
 import { LanguageChoice } from "@/components/admin/language-choice";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ServerForm } from "@/components/admin/server-form";
+import { setCurrencyConversion } from "@/lib/actions/platform-settings";
+import { formatRates } from "@/lib/currency-conversion";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminDict } from "@/lib/i18n/admin";
 
@@ -29,7 +35,8 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ParametresPage() {
   await requireAdmin();
-  const dict = await getAdminDict();
+  const [dict, conversion] = await Promise.all([getAdminDict(), fetchCurrencyConversion()]);
+  const d = dict.settings;
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,10 +56,57 @@ export default async function ParametresPage() {
             <LanguageChoice />
           </div>
         </Panel>
+
+        {/*
+          La devise de presentation et ses taux.
+
+          ⚠️ LE TAUX EST UNE DONNEE, PAS UNE CONSTANTE DU CODE. Le client
+          veut un total unique en euro ; un tel total est legitime a
+          condition que le taux qui le produit soit affiche et modifiable.
+          Enfoui dans le code, il deviendrait un chiffre que personne ne
+          peut ni verifier ni corriger.
+
+          ⚠️ Une devise SANS taux n'est pas convertie, pas comptee, et
+          l'ecran la nomme. Laisser ce champ vide est donc un etat lisible —
+          seule la devise cible est alors convertie — et non un etat faux.
+        */}
+        <Panel className="lg:col-span-5">
+          <PanelHeader title={d.currencyPanel} description={d.currencyPanelDesc} />
+          <ServerForm action={setCurrencyConversion} className="space-y-4 p-5" submitLabel={d.currencySave}>
+            <div className="space-y-1.5">
+              <Label htmlFor="display_currency">{d.currencyTarget}</Label>
+              <Input
+                id="display_currency"
+                name="display_currency"
+                defaultValue={conversion.target ?? ""}
+                placeholder="EUR"
+                maxLength={3}
+                autoComplete="off"
+                className="uppercase"
+              />
+              <p className="text-[0.6875rem] text-muted-foreground">{d.currencyTargetHint}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="exchange_rates">{d.currencyRates}</Label>
+              <Input
+                id="exchange_rates"
+                name="exchange_rates"
+                defaultValue={formatRates(conversion.rates)}
+                placeholder="USD=0.92, TND=0.29"
+                autoComplete="off"
+              />
+              <p className="text-[0.6875rem] text-muted-foreground">{d.currencyRatesHint}</p>
+            </div>
+          </ServerForm>
+        </Panel>
       </div>
 
       <NoteCards
-        notes={[{ icon: LanguagesIcon, title: dict.language.label, body: dict.settings.scopeNote }]}
+        notes={[
+          { icon: LanguagesIcon, title: dict.language.label, body: d.scopeNote },
+          { icon: CoinsIcon, title: d.currencyPanel, body: d.currencyNote },
+        ]}
       />
     </div>
   );

@@ -39,6 +39,8 @@ import { MiniMetric } from "@/components/admin/mini-metric";
 import { StatCard } from "@/components/admin/stat-card";
 import { getDashboard } from "@/lib/queries/dashboard";
 import { currencyTotals, monthlySeries } from "@/lib/queries/dashboard-revenue";
+import { convertTotals } from "@/lib/currency-conversion";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { type SignupStep } from "@/lib/queries/dashboard-signups";
 import { fetchQueueCounts } from "@/lib/queries/admin-queue";
 import { getAdminAccess, requireAdmin, type AdminPermission } from "@/lib/auth";
@@ -115,9 +117,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     ]),
   ) as Record<SignupStep, string>;
 
-  const [data, queue] = await Promise.all([
+  // ⚠️ `fetchCurrencyConversion()` NE COUTE PAS UNE VAGUE DE PLUS : elle part
+  // avec les deux autres lectures. La regle du depot porte sur les
+  // allers-retours, pas sur le nombre de requetes.
+  const [data, queue, conversion] = await Promise.all([
     getDashboard(period, signupStep),
     fetchQueueCounts(),
+    fetchCurrencyConversion(),
   ]);
   const payload = data.payload;
 
@@ -190,6 +196,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * a cote de ses chiffres.
    */
   const currencies = currencyTotals(series);
+  /**
+   * ⚠️ LA CONVERSION N'EST APPLIQUEE QUE SI UN TAUX EXISTE, et elle ne cache
+   * jamais ce qu'elle omet. `converted.missing` porte les devises sans taux :
+   * elles sortent du total et l'ecran les nomme. Les compter a 1 remettrait
+   * le chiffre venu de nulle part que 202612160007 a retire, cette fois sous
+   * une etiquette « EUR » qui aurait l'air d'une mesure.
+   */
+  const converted = convertTotals(currencies, conversion);
   const requestedCurrency = typeof resolved.devise === "string" ? resolved.devise : null;
   const activeCurrency =
     currencies.find((entry) => entry.currency === requestedCurrency) ?? currencies[0] ?? null;
@@ -470,12 +484,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
         />
         <StatCard
           label={d.revenue}
-          value={formatNumber(Math.round(totalRevenue))}
+          value={formatNumber(Math.round(converted ? converted.total : totalRevenue))}
           // ⚠️ PLUS DE « TND » EN DUR. C'etait l'endroit exact du mensonge :
           // la valeur sommait des USD et des TND, et l'unite affirmait TND.
           // `undefined` quand la source ne sait pas ventiler — mieux vaut pas
           // d'unite qu'une unite fausse.
-          unit={currencyLabel ?? undefined}
+          unit={(converted ? converted.currency : currencyLabel) ?? undefined}
           icon={WalletIcon}
           accent="tertiary"
           // Une evolution plutot qu'un rappel de statut : « Statut reussi »
@@ -499,15 +513,30 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
               : "neutral"
           }
           // Les autres devises encaissees, posees a cote — jamais ajoutees.
+          // Trois lignes de pied possibles, et chacune dit une chose
+          // differente : le total est converti et on donne les taux ; il est
+          // converti mais INCOMPLET et on nomme ce qui manque ; il n'y a pas
+          // de conversion et on liste les autres devises.
           hint={
-            currencies.length > 1
-              ? fill(d.revenueOtherCurrencies, {
-                  list: currencies
-                    .filter((entry) => entry.currency !== activeCurrency?.currency)
-                    .map((entry) => formatAmount(entry.total, entry.currency || null))
-                    .join(" · "),
+            converted?.missing.length
+              ? fill(d.revenueConvertedMissing, {
+                  list: converted.missing.map((entry) => entry.currency).join(" · "),
                 })
-              : d.revenueHint
+              : converted
+                ? fill(d.revenueConverted, {
+                    rates: converted.applied
+                      .filter((entry) => entry.currency !== converted.currency)
+                      .map((entry) => `1 ${entry.currency} = ${entry.rate} ${converted.currency}`)
+                      .join(" · "),
+                  })
+                : currencies.length > 1
+                  ? fill(d.revenueOtherCurrencies, {
+                      list: currencies
+                        .filter((entry) => entry.currency !== activeCurrency?.currency)
+                        .map((entry) => formatAmount(entry.total, entry.currency || null))
+                        .join(" · "),
+                    })
+                  : d.revenueHint
           }
           footNote={revenueSpan}
           href={href("/admin/finances/paiements")}

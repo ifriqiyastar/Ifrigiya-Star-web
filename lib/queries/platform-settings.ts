@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import type { CurrencyConversion, ExchangeRates } from "@/lib/currency-conversion";
 
 /**
  * Le preavis minimum, en jours, entre le depot d'un Scout Day par son
@@ -38,4 +39,50 @@ export async function fetchScoutDayNotice(): Promise<ScoutDayNotice> {
 
   const days = Number(data.scout_day_min_notice_days);
   return { days: Number.isFinite(days) ? days : 0, available: true };
+}
+
+
+/**
+ * La devise de presentation et ses taux (migration 202612160008).
+ *
+ * ⚠️ DEGRADE EN « AUCUNE CONVERSION », jamais en taux par defaut. Colonne
+ * absente (`42703`), table absente (`42P01`), lecture refusee : la fonction
+ * rend `target: null`, et les ecrans gardent alors un montant par devise —
+ * le comportement de 202612160007. Un taux suppose serait un chiffre venu
+ * de nulle part, et il contaminerait le seul chiffre de l'ecran qui engage
+ * de l'argent.
+ */
+export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("platform_settings")
+    .select("display_currency, exchange_rates, exchange_rates_updated_at")
+    .eq("id", true)
+    .maybeSingle();
+
+  if (error || !data) {
+    // `42P01` / `42703` sont les etats normaux avant la migration et ne
+    // meritent pas une ligne de journal a chaque rendu.
+    if (error && error.code !== "42P01" && error.code !== "42703") {
+      console.error("currency conversion read:", error);
+    }
+    return { target: null, rates: {}, updatedAt: null };
+  }
+
+  const raw = (data.exchange_rates ?? {}) as Record<string, unknown>;
+  const rates: ExchangeRates = {};
+  for (const [code, value] of Object.entries(raw)) {
+    const rate = typeof value === "string" ? Number(value) : value;
+    // Le garde de la base l'impose deja ; on ne fait pas confiance deux fois
+    // moins ici, on refuse simplement de propager une valeur inutilisable.
+    if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+      rates[code.toUpperCase()] = rate;
+    }
+  }
+
+  return {
+    target: (data.display_currency as string | null) || null,
+    rates,
+    updatedAt: (data.exchange_rates_updated_at as string | null) ?? null,
+  };
 }

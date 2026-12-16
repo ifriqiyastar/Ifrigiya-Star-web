@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { makeErrors, fail, ok, type ActionResult } from "@/lib/actions/result";
 import { logAdminAction, requirePermission } from "@/lib/auth";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
+import { parseRates } from "@/lib/currency-conversion";
 import { SCOUT_DAY_NOTICE_MAX, SCOUT_DAY_NOTICE_MIN } from "@/lib/platform-settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -96,5 +97,79 @@ export async function setScoutDayMinNotice(formData: FormData): Promise<ActionRe
     days > 0
       ? i18n.t("Preavis enregistre : un organisateur ne peut plus deposer un Scout Day a moins de {days} jour(s).", { days })
       : i18n.t("Preavis desactive : un organisateur peut deposer un Scout Day pour n'importe quelle date a venir."),
+  );
+}
+
+
+/**
+ * La devise de presentation et ses taux de change.
+ *
+ * ⚠️ MEME GARDE QUE LE PREAVIS : `events.validate`, le droit du super
+ * administrateur, parce que la policy `platform_settings_write` exige
+ * `is_super_admin()`. Un bouton visible doit etre un bouton que l'action et
+ * la base acceptent toutes les deux.
+ *
+ * ⚠️ UNE SAISIE FAUTIVE EST REFUSEE EN BLOC. Enregistrer les taux lisibles
+ * et jeter les autres laisserait l'administrateur croire son barème complet,
+ * et le total omettrait une devise sans que rien n'explique pourquoi.
+ */
+export async function setCurrencyConversion(formData: FormData): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+  const admin = await requirePermission("events.validate");
+
+  const target = String(formData.get("display_currency") ?? "").trim().toUpperCase();
+  if (target && !/^[A-Z]{3}$/.test(target)) {
+    return fail(i18n.t("La devise s'ecrit en trois lettres, par exemple EUR."));
+  }
+
+  const parsed = parseRates(String(formData.get("exchange_rates") ?? ""));
+  if ("invalid" in parsed) {
+    return fail(
+      i18n.t("Taux illisible : « {entry} ». Attendu : USD=0.92, TND=0.29.", {
+        entry: parsed.invalid,
+      }),
+    );
+  }
+
+  // ⚠️ POSER UNE DEVISE SANS AUCUN TAUX N'EST PAS UNE ERREUR : seule la
+  // devise cible elle-meme serait convertie (a 1), et l'ecran nommerait
+  // toutes les autres comme non comptees. C'est un etat transitoire lisible,
+  // pas un etat faux — le refuser empecherait de poser la devise avant
+  // d'avoir les taux sous la main.
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("platform_settings")
+    .upsert(
+      {
+        id: true,
+        display_currency: target || null,
+        exchange_rates: parsed.rates,
+        exchange_rates_updated_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        updated_by: admin.userId,
+      },
+      { onConflict: "id" },
+    )
+    // ⚠️ `.select("id")` : la RLS ecarte la ligne d'un compte qui n'est pas
+    // super administrateur, l'ecriture porte sur zero ligne, et PostgREST
+    // repond « succes ». Sans ce controle l'ecran annoncerait un barème que
+    // la base n'a jamais enregistre.
+    .select("id");
+
+  if (error) return fail(makeErrors(i18n.locale).describeError(error));
+  if (!data?.length) {
+    return fail(i18n.t("Aucune ligne modifiee : les taux n'ont pas ete enregistres."));
+  }
+
+  await logAdminAction("set_currency_conversion", "platform_settings", "true", {
+    display_currency: target || null,
+    rates: parsed.rates,
+  });
+  revalidatePath("/[locale]/admin", "layout");
+  return ok(
+    target
+      ? i18n.t("Montants presentes en {currency}.", { currency: target })
+      : i18n.t("Conversion desactivee : chaque devise garde sa ligne."),
   );
 }
