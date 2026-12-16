@@ -1,5 +1,9 @@
+import { cache } from "react";
+
 import { createClient } from "@/lib/supabase/server";
 import type { CurrencyConversion, ExchangeRates } from "@/lib/currency-conversion";
+import { ratesFromFeed, type RateFeed } from "@/lib/currency-rates";
+import { RATE_FEED_URL } from "@/lib/currency-feed";
 
 /**
  * Le preavis minimum, en jours, entre le depot d'un Scout Day par son
@@ -52,42 +56,106 @@ export async function fetchScoutDayNotice(): Promise<ScoutDayNotice> {
  * de nulle part, et il contaminerait le seul chiffre de l'ecran qui engage
  * de l'argent.
  */
-export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("platform_settings")
-    .select("display_currency, exchange_rates, exchange_rates_updated_at, exchange_rates_source")
-    .eq("id", true)
-    .maybeSingle();
+export const fetchCurrencyConversion = cache(
+  async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("platform_settings")
+      .select("display_currency, exchange_rates, exchange_rates_updated_at, exchange_rates_source")
+      .eq("id", true)
+      .maybeSingle();
 
-  if (error || !data) {
-    // `42P01` / `42703` sont les etats normaux avant la migration et ne
-    // meritent pas une ligne de journal a chaque rendu.
-    if (error && error.code !== "42P01" && error.code !== "42703") {
-      console.error("currency conversion read:", error);
+    if (error || !data) {
+      // `42P01` / `42703` sont les etats normaux avant la migration et ne
+      // meritent pas une ligne de journal a chaque rendu.
+      if (error && error.code !== "42P01" && error.code !== "42703") {
+        console.error("currency conversion read:", error);
+      }
+      return { target: null, rates: {}, updatedAt: null, source: null };
     }
-    return { target: null, rates: {}, updatedAt: null, source: null };
-  }
 
-  const raw = (data.exchange_rates ?? {}) as Record<string, unknown>;
+    const target = (data.display_currency as string | null) || null;
+    const stored = readRates(data.exchange_rates);
+    const fallback: CurrencyConversion = {
+      target,
+      rates: stored,
+      updatedAt: (data.exchange_rates_updated_at as string | null) ?? null,
+      source: (data.exchange_rates_source as string | null) ?? null,
+    };
+    if (!target) return fallback;
+
+    // ⚠️⚠️ LES TAUX SONT RELEVES A LA LECTURE, PAS SUR UN CLIC. Un bouton
+    // « relever les taux du jour » n'est pas un relevé automatique : il
+    // laisse a quelqu'un la charge de se souvenir, et le jour ou personne
+    // n'y pense l'ecran convertit au taux d'il y a trois semaines sans que
+    // ce soit faux — juste vieux. Le barème est donc demande au rendu.
+    //
+    // ⚠️ UN APPEL PAR HEURE, PAS PAR AFFICHAGE. `revalidate` confie la
+    // mise en cache a Next : tous les rendus d'une meme heure partagent la
+    // meme reponse, et le fournisseur n'est appele qu'une fois. Un barème
+    // quotidien ne gagne rien a etre demande plus souvent.
+    const live = await fetchLiveRates(target);
+    if (!live) return fallback;
+
+    return {
+      target,
+      // Le barème stocke sert de SOCLE : une devise que le fournisseur ne
+      // cote pas, mais dont un administrateur a saisi le taux a la main,
+      // ne doit pas disparaitre parce que le relevé a reussi.
+      rates: { ...stored, ...live.rates },
+      updatedAt: live.asOf ?? fallback.updatedAt,
+      source: live.provider ?? fallback.source,
+    };
+  },
+);
+
+/** Les taux d'une colonne `jsonb`, nettoyes de ce qui n'est pas utilisable. */
+function readRates(value: unknown): ExchangeRates {
+  const raw = (value ?? {}) as Record<string, unknown>;
   const rates: ExchangeRates = {};
-  for (const [code, value] of Object.entries(raw)) {
-    const rate = typeof value === "string" ? Number(value) : value;
-    // Le garde de la base l'impose deja ; on ne fait pas confiance deux fois
-    // moins ici, on refuse simplement de propager une valeur inutilisable.
+  for (const [code, entry] of Object.entries(raw)) {
+    const rate = typeof entry === "string" ? Number(entry) : entry;
+    // Le garde de la base l'impose deja ; on refuse simplement de propager
+    // une valeur inutilisable si elle etait passee avant lui.
     if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
       rates[code.toUpperCase()] = rate;
     }
   }
-
-  return {
-    target: (data.display_currency as string | null) || null,
-    rates,
-    updatedAt: (data.exchange_rates_updated_at as string | null) ?? null,
-    source: (data.exchange_rates_source as string | null) ?? null,
-  };
+  return rates;
 }
 
+/**
+ * Le barème du jour chez le fournisseur, ou `null`.
+ *
+ * ⚠️ NE LEVE JAMAIS ET NE BLOQUE JAMAIS L'ECRAN. Un fournisseur muet fait
+ * retomber l'appelant sur les taux stockes, avec LEUR date : vieux et dates
+ * vaut mieux que pas d'ecran du tout. C'est aussi pourquoi le resultat est
+ * `null` plutot qu'un objet vide — un barème vide se confondrait avec un
+ * barème ou rien n'est cote.
+ */
+async function fetchLiveRates(target: string) {
+  try {
+    const response = await fetch(`${RATE_FEED_URL}${encodeURIComponent(target)}`, {
+      // Un barème quotidien : une heure de cache partage suffit, et evite
+      // d'appeler le fournisseur a chaque rendu de chaque ecran.
+      next: { revalidate: 3600 },
+    });
+    if (!response.ok) return null;
+    const feed = (await response.json()) as RateFeed;
+    // ⚠️ TOUTES LES DEVISES QUE LE BARÈME COTE, pas une liste choisie. La
+    // lecture ne sait pas lesquelles la plateforme encaisse — c'est une
+    // requete de plus, sur le chemin d'un affichage — et une liste vide ne
+    // retiendrait RIEN : le relevé serait silencieusement sans effet, et
+    // l'ecran retomberait sur les taux stockes en croyant les avoir
+    // rafraichis. Les retenir toutes ne coute rien : `convertTotals()` ne
+    // consulte que les devises reellement presentes dans les montants.
+    const parsed = ratesFromFeed(feed, target, Object.keys(feed.rates ?? {}));
+    if ("error" in parsed) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Les devises que la plateforme a reellement encaissees.

@@ -375,13 +375,12 @@
     "currencyRatesHint": "Un taux par devise : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
     "currencySave": "Enregistrer les taux",
     "currencyNote": "Une devise sans taux n'est pas convertie et n'entre pas dans le total : l'ecran la nomme plutot que de la compter au hasard. Le taux est applique tel quel a tout l'historique, et sa date est affichee a cote des montants — un encaissement ancien converti au taux d'aujourd'hui dit ce qu'il vaudrait aujourd'hui, pas ce qu'il valait alors.",
-    "currencyFetch": "Relever les taux du jour",
     "currencyFetched": "Taux releves le {date} — {source}",
     "currencyTyped": "Taux saisis a la main le {date}",
-    "currencyFetchHint": "Les taux sont releves automatiquement a chaque changement de devise. Ce bouton les rafraichit sans en changer.",
     "currencyApply": "Afficher dans cette devise",
     "currencyNone": "Chaque devise sur sa ligne (aucune conversion)",
-    "currencyUncovered": "Le fournisseur ne cote pas {list} : ces montants ne sont pas convertis ni comptes. Saisissez leur taux ici pour les inclure."
+    "currencyUncovered": "Le fournisseur ne cote pas {list} : ces montants ne sont pas convertis ni comptes. Saisissez leur taux ici pour les inclure.",
+    "currencyAutoHint": "Les taux sont releves automatiquement au fil des consultations, une fois par heure. Aucun geste n'est demande ; si le fournisseur est injoignable, les derniers taux connus servent, avec leur date."
   },
   "users": {
     "metaTitle": "Utilisateurs",

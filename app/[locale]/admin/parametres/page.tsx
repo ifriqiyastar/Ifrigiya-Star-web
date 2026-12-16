@@ -9,12 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Label } from "@/components/ui/label";
 import { ServerForm } from "@/components/admin/server-form";
-import { ActionButton } from "@/components/admin/action-button";
-import {
-  refreshCurrencyRates,
-  setCurrencyConversion,
-  setDisplayCurrency,
-} from "@/lib/actions/platform-settings";
+import { setCurrencyConversion, setDisplayCurrency } from "@/lib/actions/platform-settings";
 import { COMMON_CURRENCIES, formatRates } from "@/lib/currency-conversion";
 import {
   fetchCollectedCurrencies,
@@ -200,17 +195,13 @@ export default async function ParametresPage() {
                 })}
               </p>
             ) : null}
-            {/* Le relevé est un GESTE, pas un effet de bord d'un affichage :
-                une page qui ecrirait en se chargeant ferait varier un chiffre
-                d'argent sans que personne ne l'ait demande. Choisir une
-                devise le declenche deja ; ce bouton ne sert qu'a rafraichir
-                sans changer de devise. */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <ActionButton action={refreshCurrencyRates} variant="outline">
-                {d.currencyFetch}
-              </ActionButton>
-              <span className="text-[0.6875rem] text-muted-foreground">{d.currencyFetchHint}</span>
-            </div>
+            {/* ⚠️ PLUS DE BOUTON « RELEVER LES TAUX ». Un bouton n'est pas un
+                relevé automatique : il laisse a quelqu'un la charge de s'en
+                souvenir, et le jour ou personne n'y pense l'ecran convertit
+                au taux d'il y a trois semaines — pas faux, juste vieux, et
+                rien ne le dit assez fort. Le barème est demande au rendu,
+                une fois par heure pour tout le monde. */}
+            <p className="text-[0.6875rem] text-muted-foreground">{d.currencyAutoHint}</p>
           </div>
         </Panel>
       </div>

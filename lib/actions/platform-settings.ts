@@ -7,6 +7,7 @@ import { logAdminAction, requirePermission } from "@/lib/auth";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
 import { parseRates } from "@/lib/currency-conversion";
 import { ratesFromFeed, roundRates, type RateFeed } from "@/lib/currency-rates";
+import { RATE_FEED_URL } from "@/lib/currency-feed";
 import { SCOUT_DAY_NOTICE_MAX, SCOUT_DAY_NOTICE_MIN } from "@/lib/platform-settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -178,12 +179,7 @@ export async function setCurrencyConversion(formData: FormData): Promise<ActionR
 }
 
 
-/**
- * Le fournisseur public des taux. Gratuit, sans cle, barème quotidien, et
- * il cote le dinar tunisien — ce que les taux de reference de la BCE ne
- * font pas, leur liste s'arretant a vingt-neuf devises.
- */
-const RATE_FEED_URL = "https://open.er-api.com/v6/latest/";
+
 
 /**
  * Releve le barème du fournisseur pour `target`, pour les seules devises
@@ -219,97 +215,6 @@ async function fetchRatesFor(
   }
 
   return ratesFromFeed(feed, target, wanted);
-}
-
-
-/**
- * Releve les taux chez le fournisseur et les enregistre.
- *
- * ⚠️ SEULES LES DEVISES REELLEMENT ENCAISSEES SONT RELEVEES. Le barème en
- * cote cent soixante-six ; en stocker autant ferait un reglage illisible
- * dont cent soixante-quatre lignes ne servent a rien, et donnerait
- * l'illusion que la plateforme encaisse partout.
- *
- * ⚠️ RIEN N'EST ECRIT SI LA REPONSE N'EST PAS EXPLOITABLE. Un demi-barème
- * enregistre serait pire que pas de barème du tout : l'ecran annoncerait
- * des taux a jour en en omettant. Les anciens taux restent alors en place,
- * avec leur date — vieux et dates vaut mieux que neufs et faux.
- */
-export async function refreshCurrencyRates(): Promise<ActionResult> {
-  const i18n = await getRequestAdminI18n();
-  const admin = await requirePermission("events.validate");
-  const supabase = await createClient();
-
-  const { data: settings } = await supabase
-    .from("platform_settings")
-    .select("display_currency, exchange_rates")
-    .eq("id", true)
-    .maybeSingle();
-
-  const target = (settings?.display_currency as string | null) ?? "";
-  if (!target) {
-    return fail(i18n.t("Indiquez d'abord la devise affichee, puis relevez les taux."));
-  }
-
-  const parsed = await fetchRatesFor(
-    supabase,
-    target,
-    (settings?.exchange_rates ?? {}) as Record<string, unknown>,
-  );
-  if ("error" in parsed) {
-    return fail(
-      parsed.error === "mismatch"
-        ? i18n.t("Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.")
-        : i18n.t("Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves."),
-    );
-  }
-
-  const rates = roundRates(parsed.rates);
-  if (!Object.keys(rates).length) {
-    return fail(i18n.t("Aucun taux exploitable n'a ete releve. Taux inchanges."));
-  }
-
-  const { data: saved, error } = await supabase
-    .from("platform_settings")
-    .upsert(
-      {
-        id: true,
-        exchange_rates: rates,
-        // ⚠️ L'HORODATAGE DU FOURNISSEUR, pas celui du clic : le barème est
-        // quotidien, et dater du clic annoncerait un taux plus frais qu'il
-        // ne l'est.
-        exchange_rates_updated_at: parsed.asOf
-          ? new Date(parsed.asOf).toISOString()
-          : new Date().toISOString(),
-        exchange_rates_source: parsed.provider ?? RATE_FEED_URL,
-        updated_at: new Date().toISOString(),
-        updated_by: admin.userId,
-      },
-      { onConflict: "id" },
-    )
-    .select("id");
-
-  if (error) return fail(makeErrors(i18n.locale).describeError(error));
-  if (!saved?.length) {
-    return fail(i18n.t("Aucune ligne modifiee : les taux n'ont pas ete enregistres."));
-  }
-
-  await logAdminAction("refresh_currency_rates", "platform_settings", "true", {
-    rates,
-    source: parsed.provider,
-    missing: parsed.missing,
-  });
-  revalidatePath("/[locale]/admin", "layout");
-
-  // ⚠️ Les devises non cotees sont DITES. Les taire ferait croire le barème
-  // complet, et le total les omettrait sans que rien ne l'explique.
-  return ok(
-    parsed.missing.length
-      ? i18n.t("Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.", {
-          list: parsed.missing.join(", "),
-        })
-      : i18n.t("Taux releves chez le fournisseur."),
-  );
 }
 
 
