@@ -87,3 +87,19 @@ export async function fetchCurrencyConversion(): Promise<CurrencyConversion> {
     source: (data.exchange_rates_source as string | null) ?? null,
   };
 }
+
+
+/**
+ * Les devises que la plateforme a reellement encaissees.
+ *
+ * Sert a savoir lesquelles ont besoin d'un taux — et donc s'il reste
+ * quelque chose a saisir a la main. ⚠️ En cas d'echec de lecture, rend une
+ * liste VIDE : l'ecran n'affichera alors aucun rattrapage manuel, ce qui
+ * est preferable a en afficher un pour des devises imaginaires.
+ */
+export async function fetchCollectedCurrencies(): Promise<string[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("payments").select("currency").limit(2000);
+  if (error || !data) return [];
+  return [...new Set(data.map((row) => String(row.currency ?? "TND").toUpperCase()))].sort();
+}

@@ -372,15 +372,16 @@
     "currencyTarget": "Devise affichee",
     "currencyTargetHint": "Les taux du jour sont releves automatiquement pour la devise choisie. « Aucune conversion » affiche chaque devise separement : c'est la seule vue qui n'approxime rien.",
     "currencyRates": "Taux de change",
-    "currencyRatesHint": "Un taux par devise encaissee : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
+    "currencyRatesHint": "Un taux par devise : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
     "currencySave": "Enregistrer les taux",
     "currencyNote": "Une devise sans taux n'est pas convertie et n'entre pas dans le total : l'ecran la nomme plutot que de la compter au hasard. Le taux est applique tel quel a tout l'historique, et sa date est affichee a cote des montants — un encaissement ancien converti au taux d'aujourd'hui dit ce qu'il vaudrait aujourd'hui, pas ce qu'il valait alors.",
     "currencyFetch": "Relever les taux du jour",
     "currencyFetched": "Taux releves le {date} — {source}",
     "currencyTyped": "Taux saisis a la main le {date}",
-    "currencyFetchHint": "Barème quotidien et gratuit. Une devise qu'il ne cote pas reste a saisir a la main.",
+    "currencyFetchHint": "Les taux sont releves automatiquement a chaque changement de devise. Ce bouton les rafraichit sans en changer.",
     "currencyApply": "Afficher dans cette devise",
-    "currencyNone": "Chaque devise sur sa ligne (aucune conversion)"
+    "currencyNone": "Chaque devise sur sa ligne (aucune conversion)",
+    "currencyUncovered": "Le fournisseur ne cote pas {list} : ces montants ne sont pas convertis ni comptes. Saisissez leur taux ici pour les inclure."
   },
   "users": {
     "metaTitle": "Utilisateurs",

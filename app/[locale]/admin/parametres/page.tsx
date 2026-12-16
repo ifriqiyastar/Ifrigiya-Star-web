@@ -16,7 +16,10 @@ import {
   setDisplayCurrency,
 } from "@/lib/actions/platform-settings";
 import { COMMON_CURRENCIES, formatRates } from "@/lib/currency-conversion";
-import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
+import {
+  fetchCollectedCurrencies,
+  fetchCurrencyConversion,
+} from "@/lib/queries/platform-settings";
 import { requireAdmin } from "@/lib/auth";
 import { fill, getAdminDict } from "@/lib/i18n/admin";
 import { makeFormat } from "@/lib/format";
@@ -43,10 +46,11 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ParametresPage() {
   await requireAdmin();
-  const [dict, conversion, locale] = await Promise.all([
+  const [dict, conversion, locale, collected] = await Promise.all([
     getAdminDict(),
     fetchCurrencyConversion(),
     getAdminLocale(),
+    fetchCollectedCurrencies(),
   ]);
   const { formatDateTime } = makeFormat(locale);
 
@@ -66,6 +70,23 @@ export default async function ParametresPage() {
       ...COMMON_CURRENCIES,
     ]),
   ].sort();
+
+  /**
+   * Les devises encaissees qu'aucun taux ne couvre.
+   *
+   * ⚠️⚠️ C'EST LA SEULE RAISON D'AFFICHER UNE SAISIE MANUELLE. Les taux sont
+   * releves automatiquement chez le fournisseur des qu'une devise est
+   * choisie ; il en cote cent soixante-six, dont toutes celles du selecteur.
+   * Montrer en permanence un champ « taux de change » faisait passer le
+   * reglage pour manuel alors qu'il ne l'est pas, et invitait a retaper a la
+   * main ce que la machine venait de relever. Le rattrapage n'apparait donc
+   * que s'il a quelque chose a rattraper.
+   */
+  const uncovered = conversion.target
+    ? collected.filter(
+        (code) => code !== conversion.target && !(code in conversion.rates),
+      )
+    : [];
   const d = dict.settings;
 
   return (
@@ -133,31 +154,44 @@ export default async function ParametresPage() {
             </div>
           </ServerForm>
 
-          {/* Le barème lui-meme : releve automatiquement, et rattrapable a
-              la main pour une devise que le fournisseur ne cote pas. */}
-          <ServerForm
-            action={setCurrencyConversion}
-            className="space-y-4 border-t border-border/70 p-5"
-            submitLabel={d.currencySave}
-          >
-            <input type="hidden" name="display_currency" value={conversion.target ?? ""} />
-            <div className="space-y-1.5">
-              <Label htmlFor="exchange_rates">{d.currencyRates}</Label>
-              <Input
-                id="exchange_rates"
-                name="exchange_rates"
-                defaultValue={formatRates(conversion.rates)}
-                placeholder="USD=0.92, TND=0.29"
-                autoComplete="off"
-              />
-              <p className="text-[0.6875rem] text-muted-foreground">{d.currencyRatesHint}</p>
-            </div>
+          {/* ⚠️ LE RATTRAPAGE MANUEL N'APPARAIT QUE S'IL SERT. Les taux sont
+              releves automatiquement ; un champ de saisie affiche en
+              permanence faisait passer le reglage pour manuel et invitait a
+              retaper ce que la machine venait de relever. */}
+          {uncovered.length ? (
+            <ServerForm
+              action={setCurrencyConversion}
+              className="space-y-4 border-t border-border/70 p-5"
+              submitLabel={d.currencySave}
+            >
+              <input type="hidden" name="display_currency" value={conversion.target ?? ""} />
+              <div className="space-y-1.5">
+                <Label htmlFor="exchange_rates">{d.currencyRates}</Label>
+                <p className="text-[0.6875rem] text-warning">
+                  {fill(d.currencyUncovered, { list: uncovered.join(", ") })}
+                </p>
+                <Input
+                  id="exchange_rates"
+                  name="exchange_rates"
+                  defaultValue={formatRates(conversion.rates)}
+                  placeholder="USD=0.92, TND=0.29"
+                  autoComplete="off"
+                />
+                <p className="text-[0.6875rem] text-muted-foreground">{d.currencyRatesHint}</p>
+              </div>
+            </ServerForm>
+          ) : null}
 
+          <div className="space-y-2 border-t border-border/70 p-5">
             {/* ⚠️ LA PROVENANCE ET LA DATE, A COTE DES TAUX. Un taux qui
                 chiffre de l'argent doit pouvoir etre remonte a sa source, et
                 un barème quotidien vieux de six jours n'est pas un barème
                 d'aujourd'hui. Les taire laisserait croire a une fraicheur
                 que rien ne garantit. */}
+            {/* ⚠️ LA PROVENANCE ET LA DATE, A COTE DES TAUX. Un taux qui
+                chiffre de l'argent doit pouvoir etre remonte a sa source, et
+                un barème quotidien vieux de six jours n'est pas un barème
+                d'aujourd'hui. */}
             {conversion.updatedAt ? (
               <p className="text-[0.6875rem] text-muted-foreground">
                 {fill(conversion.source ? d.currencyFetched : d.currencyTyped, {
@@ -166,16 +200,17 @@ export default async function ParametresPage() {
                 })}
               </p>
             ) : null}
-          </ServerForm>
-
-          {/* Le relevé automatique est un GESTE, pas un effet de bord d'un
-              affichage : une page qui ecrirait en se chargeant ferait varier
-              un chiffre d'argent sans que personne ne l'ait demande. */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-border/70 px-5 py-4">
-            <ActionButton action={refreshCurrencyRates} variant="outline">
-              {d.currencyFetch}
-            </ActionButton>
-            <span className="text-[0.6875rem] text-muted-foreground">{d.currencyFetchHint}</span>
+            {/* Le relevé est un GESTE, pas un effet de bord d'un affichage :
+                une page qui ecrirait en se chargeant ferait varier un chiffre
+                d'argent sans que personne ne l'ait demande. Choisir une
+                devise le declenche deja ; ce bouton ne sert qu'a rafraichir
+                sans changer de devise. */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <ActionButton action={refreshCurrencyRates} variant="outline">
+                {d.currencyFetch}
+              </ActionButton>
+              <span className="text-[0.6875rem] text-muted-foreground">{d.currencyFetchHint}</span>
+            </div>
           </div>
         </Panel>
       </div>

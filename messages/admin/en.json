@@ -372,15 +372,16 @@
     "currencyTarget": "Currency shown",
     "currencyTargetHint": "Today's rates are fetched automatically for the chosen currency. “No conversion” shows each currency separately: it is the only view that approximates nothing.",
     "currencyRates": "Exchange rates",
-    "currencyRatesHint": "One rate per collected currency: “USD=0.92” means 1 USD = 0.92 of the displayed currency.",
+    "currencyRatesHint": "One rate per currency: “USD=0.92” means 1 USD = 0.92 of the displayed currency.",
     "currencySave": "Save the rates",
     "currencyNote": "A currency with no rate is not converted and does not enter the total: the screen names it rather than counting it at a guess. The rate is applied as-is to the whole history, and its date is shown beside the amounts — an old payment converted at today's rate tells you what it would be worth today, not what it was worth then.",
     "currencyFetch": "Fetch today's rates",
     "currencyFetched": "Rates fetched on {date} — {source}",
     "currencyTyped": "Rates entered by hand on {date}",
-    "currencyFetchHint": "A free, daily reference table. A currency it does not quote still has to be entered by hand.",
+    "currencyFetchHint": "Rates are fetched automatically whenever the currency changes. This button refreshes them without changing it.",
     "currencyApply": "Show amounts in this currency",
-    "currencyNone": "Each currency on its own line (no conversion)"
+    "currencyNone": "Each currency on its own line (no conversion)",
+    "currencyUncovered": "The provider does not quote {list}: those amounts are neither converted nor counted. Enter their rate here to include them."
   },
   "users": {
     "metaTitle": "Users",
