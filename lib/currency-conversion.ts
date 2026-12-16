@@ -153,3 +153,31 @@ export function formatRates(rates: ExchangeRates): string {
     .map(([code, rate]) => `${code}=${rate}`)
     .join(", ");
 }
+
+
+/**
+ * Les devises proposees dans le selecteur, en plus de celles que la
+ * plateforme encaisse deja.
+ *
+ * ⚠️ UNE LISTE ECRITE, PAS CELLE DU FOURNISSEUR. Le barème en cote cent
+ * soixante-six ; les derouler ferait un selecteur qu'on ne parcourt plus,
+ * et surtout il faudrait un appel reseau pour AFFICHER l'ecran des
+ * parametres — une page qui ne s'ouvrirait plus quand le fournisseur est
+ * muet. Les devises reellement encaissees par le projet sont ajoutees a
+ * cette liste au moment du rendu : ce sont les seules dont l'absence
+ * empecherait de travailler.
+ */
+export const COMMON_CURRENCIES = [
+  "EUR",
+  "USD",
+  "TND",
+  "GBP",
+  "CHF",
+  "CAD",
+  "MAD",
+  "DZD",
+  "AED",
+  "SAR",
+  "QAR",
+  "XOF",
+] as const;

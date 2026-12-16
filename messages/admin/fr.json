@@ -367,7 +367,7 @@
     "currencyPanel": "Devise de presentation",
     "currencyPanelDesc": "Les montants agreges du tableau de bord et des finances sont convertis dans cette devise.",
     "currencyTarget": "Devise affichee",
-    "currencyTargetHint": "Trois lettres, par exemple EUR. Laissez vide pour afficher chaque devise sur sa propre ligne, sans conversion.",
+    "currencyTargetHint": "Les taux du jour sont releves automatiquement pour la devise choisie. « Aucune conversion » affiche chaque devise separement : c'est la seule vue qui n'approxime rien.",
     "currencyRates": "Taux de change",
     "currencyRatesHint": "Un taux par devise encaissee : « USD=0.92 » veut dire 1 USD = 0,92 dans la devise affichee.",
     "currencySave": "Enregistrer les taux",
@@ -375,7 +375,9 @@
     "currencyFetch": "Relever les taux du jour",
     "currencyFetched": "Taux releves le {date} — {source}",
     "currencyTyped": "Taux saisis a la main le {date}",
-    "currencyFetchHint": "Barème quotidien et gratuit. Une devise qu'il ne cote pas reste a saisir a la main."
+    "currencyFetchHint": "Barème quotidien et gratuit. Une devise qu'il ne cote pas reste a saisir a la main.",
+    "currencyApply": "Afficher dans cette devise",
+    "currencyNone": "Chaque devise sur sa ligne (aucune conversion)"
   },
   "users": {
     "metaTitle": "Utilisateurs",
@@ -2282,7 +2284,9 @@
     "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.": "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.",
     "Aucun taux exploitable n'a ete releve. Taux inchanges.": "Aucun taux exploitable n'a ete releve. Taux inchanges.",
     "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.",
-    "Taux releves chez le fournisseur.": "Taux releves chez le fournisseur."
+    "Taux releves chez le fournisseur.": "Taux releves chez le fournisseur.",
+    "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.": "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.",
+    "Montants presentes en {currency}, aux taux du jour.": "Montants presentes en {currency}, aux taux du jour."
   },
   "validations": {
     "metaTitle": "Validations",

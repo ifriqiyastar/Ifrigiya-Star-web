@@ -186,6 +186,43 @@ export async function setCurrencyConversion(formData: FormData): Promise<ActionR
 const RATE_FEED_URL = "https://open.er-api.com/v6/latest/";
 
 /**
+ * Releve le barème du fournisseur pour `target`, pour les seules devises
+ * encaissees par la plateforme.
+ *
+ * Partage par les deux gestes — choisir la devise, et rafraichir les taux —
+ * parce que deux implementations de la meme regle finissent toujours par
+ * diverger, et celle-ci decide d'un chiffre d'argent.
+ */
+async function fetchRatesFor(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  target: string,
+  existing: Record<string, unknown>,
+) {
+  const { data: rows } = await supabase.from("payments").select("currency").limit(2000);
+  const wanted = [
+    ...new Set([
+      ...(rows ?? []).map((row) => String(row.currency ?? "TND").toUpperCase()),
+      ...Object.keys(existing),
+    ]),
+  ];
+
+  let feed: RateFeed | null = null;
+  try {
+    // `no-store` : un taux mis en cache serait un taux perime affiche comme
+    // frais.
+    const response = await fetch(`${RATE_FEED_URL}${encodeURIComponent(target)}`, {
+      cache: "no-store",
+    });
+    if (response.ok) feed = (await response.json()) as RateFeed;
+  } catch {
+    feed = null;
+  }
+
+  return ratesFromFeed(feed, target, wanted);
+}
+
+
+/**
  * Releve les taux chez le fournisseur et les enregistre.
  *
  * ⚠️ SEULES LES DEVISES REELLEMENT ENCAISSEES SONT RELEVEES. Le barème en
@@ -214,29 +251,11 @@ export async function refreshCurrencyRates(): Promise<ActionResult> {
     return fail(i18n.t("Indiquez d'abord la devise affichee, puis relevez les taux."));
   }
 
-  // Les devises a relever : celles reellement encaissees, plus celles qui
-  // ont deja un taux (pour ne pas en perdre un pose a la main).
-  const { data: rows } = await supabase.from("payments").select("currency").limit(2000);
-  const wanted = [
-    ...new Set([
-      ...(rows ?? []).map((row) => String(row.currency ?? "TND").toUpperCase()),
-      ...Object.keys((settings?.exchange_rates ?? {}) as Record<string, unknown>),
-    ]),
-  ];
-
-  let feed: RateFeed | null = null;
-  try {
-    // `no-store` : un taux de change mis en cache serait un taux perime
-    // affiche comme frais.
-    const response = await fetch(`${RATE_FEED_URL}${encodeURIComponent(target)}`, {
-      cache: "no-store",
-    });
-    if (response.ok) feed = (await response.json()) as RateFeed;
-  } catch {
-    feed = null;
-  }
-
-  const parsed = ratesFromFeed(feed, target, wanted);
+  const parsed = await fetchRatesFor(
+    supabase,
+    target,
+    (settings?.exchange_rates ?? {}) as Record<string, unknown>,
+  );
   if ("error" in parsed) {
     return fail(
       parsed.error === "mismatch"
@@ -290,5 +309,113 @@ export async function refreshCurrencyRates(): Promise<ActionResult> {
           list: parsed.missing.join(", "),
         })
       : i18n.t("Taux releves chez le fournisseur."),
+  );
+}
+
+
+/**
+ * **Le geste principal** : l'administration choisit la devise d'affichage,
+ * et les taux suivent.
+ *
+ * ⚠️ UN SEUL GESTE, PARCE QUE LES DEUX MOITIES N'ONT PAS DE SENS SEPAREES.
+ * Poser une devise sans ses taux donne un ecran qui annonce « EUR » et ne
+ * convertit rien ; relever des taux sans devise n'affiche rien du tout. Les
+ * enchainer ici evite a l'administrateur de tenir lui-meme une sequence
+ * dont l'etat intermediaire est faux.
+ *
+ * ⚠️ SI LE FOURNISSEUR EST MUET, LA DEVISE N'EST PAS POSEE NON PLUS. Un
+ * ecran qui afficherait « montants en EUR » sans taux presenterait des
+ * sommes non converties sous une etiquette EUR — exactement le defaut que
+ * 202612160007 a retire. Mieux vaut refuser le changement et le dire.
+ */
+export async function setDisplayCurrency(formData: FormData): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+  const admin = await requirePermission("events.validate");
+  const supabase = await createClient();
+
+  const target = String(formData.get("display_currency") ?? "").trim().toUpperCase();
+
+  // Vider la devise est un choix legitime : chaque devise reprend sa ligne.
+  if (!target) {
+    const { data, error } = await supabase
+      .from("platform_settings")
+      .upsert(
+        {
+          id: true,
+          display_currency: null,
+          updated_at: new Date().toISOString(),
+          updated_by: admin.userId,
+        },
+        { onConflict: "id" },
+      )
+      .select("id");
+    if (error) return fail(makeErrors(i18n.locale).describeError(error));
+    if (!data?.length) return fail(i18n.t("Aucune ligne modifiee : les taux n'ont pas ete enregistres."));
+    await logAdminAction("set_display_currency", "platform_settings", "true", { currency: null });
+    revalidatePath("/[locale]/admin", "layout");
+    return ok(i18n.t("Conversion desactivee : chaque devise garde sa ligne."));
+  }
+
+  if (!/^[A-Z]{3}$/.test(target)) {
+    return fail(i18n.t("La devise s'ecrit en trois lettres, par exemple EUR."));
+  }
+
+  const { data: settings } = await supabase
+    .from("platform_settings")
+    .select("exchange_rates")
+    .eq("id", true)
+    .maybeSingle();
+
+  const parsed = await fetchRatesFor(
+    supabase,
+    target,
+    (settings?.exchange_rates ?? {}) as Record<string, unknown>,
+  );
+  if ("error" in parsed) {
+    return fail(
+      parsed.error === "mismatch"
+        ? i18n.t("Le fournisseur n'a pas repondu dans la devise demandee. Taux inchanges.")
+        : i18n.t("Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves."),
+    );
+  }
+
+  const rates = roundRates(parsed.rates);
+  const { data, error } = await supabase
+    .from("platform_settings")
+    .upsert(
+      {
+        id: true,
+        display_currency: target,
+        exchange_rates: rates,
+        exchange_rates_updated_at: parsed.asOf
+          ? new Date(parsed.asOf).toISOString()
+          : new Date().toISOString(),
+        exchange_rates_source: parsed.provider ?? RATE_FEED_URL,
+        updated_at: new Date().toISOString(),
+        updated_by: admin.userId,
+      },
+      { onConflict: "id" },
+    )
+    .select("id");
+
+  if (error) return fail(makeErrors(i18n.locale).describeError(error));
+  if (!data?.length) {
+    return fail(i18n.t("Aucune ligne modifiee : les taux n'ont pas ete enregistres."));
+  }
+
+  await logAdminAction("set_display_currency", "platform_settings", "true", {
+    currency: target,
+    rates,
+    missing: parsed.missing,
+  });
+  revalidatePath("/[locale]/admin", "layout");
+
+  return ok(
+    parsed.missing.length
+      ? i18n.t("Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.", {
+          currency: target,
+          list: parsed.missing.join(", "),
+        })
+      : i18n.t("Montants presentes en {currency}, aux taux du jour.", { currency: target }),
   );
 }

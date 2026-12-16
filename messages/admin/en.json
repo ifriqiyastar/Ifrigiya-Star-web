@@ -367,7 +367,7 @@
     "currencyPanel": "Display currency",
     "currencyPanelDesc": "Aggregated amounts on the dashboard and the finance screens are converted into this currency.",
     "currencyTarget": "Currency shown",
-    "currencyTargetHint": "Three letters, for example EUR. Leave empty to show each currency on its own line, with no conversion.",
+    "currencyTargetHint": "Today's rates are fetched automatically for the chosen currency. “No conversion” shows each currency separately: it is the only view that approximates nothing.",
     "currencyRates": "Exchange rates",
     "currencyRatesHint": "One rate per collected currency: “USD=0.92” means 1 USD = 0.92 of the displayed currency.",
     "currencySave": "Save the rates",
@@ -375,7 +375,9 @@
     "currencyFetch": "Fetch today's rates",
     "currencyFetched": "Rates fetched on {date} — {source}",
     "currencyTyped": "Rates entered by hand on {date}",
-    "currencyFetchHint": "A free, daily reference table. A currency it does not quote still has to be entered by hand."
+    "currencyFetchHint": "A free, daily reference table. A currency it does not quote still has to be entered by hand.",
+    "currencyApply": "Show amounts in this currency",
+    "currencyNone": "Each currency on its own line (no conversion)"
   },
   "users": {
     "metaTitle": "Users",
@@ -2282,7 +2284,9 @@
     "Le fournisseur de taux n'a pas repondu. Les taux precedents sont conserves.": "The rate provider did not answer. The previous rates are kept.",
     "Aucun taux exploitable n'a ete releve. Taux inchanges.": "No usable rate was fetched. Rates unchanged.",
     "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Rates fetched. Not quoted by the provider: {list} — enter these by hand.",
-    "Taux releves chez le fournisseur.": "Rates fetched from the provider."
+    "Taux releves chez le fournisseur.": "Rates fetched from the provider.",
+    "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.": "Amounts shown in {currency}. Not quoted: {list} — enter these by hand.",
+    "Montants presentes en {currency}, aux taux du jour.": "Amounts shown in {currency}, at today's rates."
   },
   "validations": {
     "metaTitle": "Validations",

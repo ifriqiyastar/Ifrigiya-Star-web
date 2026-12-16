@@ -6,11 +6,16 @@ import { Panel, PanelHeader } from "@/components/admin/panel";
 import { NoteCards } from "@/components/admin/note-cards";
 import { LanguageChoice } from "@/components/admin/language-choice";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Label } from "@/components/ui/label";
 import { ServerForm } from "@/components/admin/server-form";
 import { ActionButton } from "@/components/admin/action-button";
-import { refreshCurrencyRates, setCurrencyConversion } from "@/lib/actions/platform-settings";
-import { formatRates } from "@/lib/currency-conversion";
+import {
+  refreshCurrencyRates,
+  setCurrencyConversion,
+  setDisplayCurrency,
+} from "@/lib/actions/platform-settings";
+import { COMMON_CURRENCIES, formatRates } from "@/lib/currency-conversion";
 import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { requireAdmin } from "@/lib/auth";
 import { fill, getAdminDict } from "@/lib/i18n/admin";
@@ -44,6 +49,23 @@ export default async function ParametresPage() {
     getAdminLocale(),
   ]);
   const { formatDateTime } = makeFormat(locale);
+
+  /**
+   * Les devises proposees : la liste ecrite, plus celles que la plateforme
+   * encaisse reellement et celles qui ont deja un taux.
+   *
+   * ⚠️ LES SIENNES D'ABORD. Une devise encaissee absente du selecteur
+   * rendrait impossible d'afficher les montants dans leur propre unite,
+   * c'est-a-dire sans aucune conversion — la seule vue qui n'approxime
+   * rien.
+   */
+  const currencyOptions = [
+    ...new Set([
+      ...(conversion.target ? [conversion.target] : []),
+      ...Object.keys(conversion.rates),
+      ...COMMON_CURRENCIES,
+    ]),
+  ].sort();
   const d = dict.settings;
 
   return (
@@ -80,21 +102,45 @@ export default async function ParametresPage() {
         */}
         <Panel className="lg:col-span-5">
           <PanelHeader title={d.currencyPanel} description={d.currencyPanelDesc} />
-          <ServerForm action={setCurrencyConversion} className="space-y-4 p-5" submitLabel={d.currencySave}>
+          {/* ⚠️ UN SEUL GESTE : choisir la devise releve ses taux dans la
+              foulee. Les deux moities n'ont pas de sens separees — une
+              devise sans taux affiche « EUR » sans rien convertir, des taux
+              sans devise n'affichent rien — et laisser l'administrateur
+              tenir la sequence lui-meme l'exposerait a un etat
+              intermediaire faux. */}
+          <ServerForm
+            action={setDisplayCurrency}
+            className="space-y-4 p-5"
+            submitLabel={d.currencyApply}
+          >
             <div className="space-y-1.5">
               <Label htmlFor="display_currency">{d.currencyTarget}</Label>
-              <Input
+              <NativeSelect
                 id="display_currency"
                 name="display_currency"
                 defaultValue={conversion.target ?? ""}
-                placeholder="EUR"
-                maxLength={3}
-                autoComplete="off"
-                className="uppercase"
-              />
+              >
+                {/* Ne rien convertir reste un choix, et le premier :
+                    c'est la seule vue qui n'approxime rien. */}
+                <option value="">{d.currencyNone}</option>
+                {currencyOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </NativeSelect>
               <p className="text-[0.6875rem] text-muted-foreground">{d.currencyTargetHint}</p>
             </div>
+          </ServerForm>
 
+          {/* Le barème lui-meme : releve automatiquement, et rattrapable a
+              la main pour une devise que le fournisseur ne cote pas. */}
+          <ServerForm
+            action={setCurrencyConversion}
+            className="space-y-4 border-t border-border/70 p-5"
+            submitLabel={d.currencySave}
+          >
+            <input type="hidden" name="display_currency" value={conversion.target ?? ""} />
             <div className="space-y-1.5">
               <Label htmlFor="exchange_rates">{d.currencyRates}</Label>
               <Input
