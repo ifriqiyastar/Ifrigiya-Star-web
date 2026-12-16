@@ -9,7 +9,8 @@ import { revalidatePath } from "next/cache";
 
 import { logAdminAction, requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { makeErrors, fail, ok, type ActionResult } from "@/lib/actions/result";
+import { isMissingRpc, makeErrors, fail, ok, type ActionResult } from "@/lib/actions/result";
+import { addMonthsClamped, parsePremiumDuration } from "@/lib/premium-grant";
 import type { PaymentStatus, SubscriptionStatus } from "@/lib/labels";
 
 /** Actions §10.3 / §12.3 — suivi des paiements et des abonnements. */
@@ -173,4 +174,155 @@ export async function setSubscriptionStatus(
   await logAdminAction(`subscription_${status}`, "subscription", subscriptionId, { status });
   REFRESH();
   return ok(i18n.t("Abonnement : {0}.", { "0": i18n.labels.label(SUBSCRIPTION_STATUS, status) }));
+}
+
+/* ------------------------------------------------------------ Premium offert */
+
+/**
+ * §10.2 — l'administration accorde une offre a un compte, pour une duree
+ * choisie ou **sans date de fin**.
+ *
+ * Le back-office ne savait jusqu'ici que REAGIR a un abonnement deja la
+ * (« Activer », « Annuler »). Un compte sans ligne dans `subscriptions` —
+ * l'immense majorite — ne pouvait pas se voir offrir Premium autrement qu'en
+ * ecrivant la ligne a la main dans l'editeur SQL de Supabase.
+ *
+ * ⚠️⚠️ PAR LA RPC QUAND ELLE EXISTE, ET C'EST L'ATOMICITE QUI EST EN JEU.
+ * `uq_one_active_subscription_per_profile` interdit deux abonnements actifs
+ * pour un meme compte : accorder Premium demande donc de clore l'abonnement
+ * en cours PUIS d'inserer le nouveau. Depuis l'application ce sont deux
+ * requetes HTTP distinctes — si la seconde echoue, le compte se retrouve avec
+ * l'ancien abonnement annule et aucun nouveau, c'est-a-dire qu'un geste cense
+ * OFFRIR un acces vient de le RETIRER. Dans la fonction, les deux temps sont
+ * une seule transaction.
+ *
+ * ⚠️ AUCUNE LIGNE DE PAIEMENT N'EST ECRITE. Un Premium offert n'a rien
+ * encaisse ; en poser une ferait entrer dans le releve un montant jamais
+ * percu, et les revenus du tableau de bord cesseraient d'etre ce que la
+ * plateforme a encaisse. La trace du geste vit dans l'abonnement lui-meme et
+ * dans `logAdminAction()`.
+ */
+export async function grantPremium(
+  profileId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+
+  await requirePermission("finance.manage");
+  const supabase = await createClient();
+  const errors = makeErrors(i18n.locale);
+
+  const planId = String(formData.get("plan_id") ?? "").trim();
+  if (!planId) return fail(i18n.t("Choisissez l'offre a accorder."));
+
+  const duration = parsePremiumDuration(formData.get("duration"));
+  // ⚠️ `null` ici veut dire « saisie invalide », pas « sans fin » : le second
+  // est `{ months: null }`. Les confondre accorderait un acces perpetuel sur
+  // un champ casse.
+  if (!duration) return fail(i18n.t("Choisissez la duree de l'offre."));
+
+  const { error } = await supabase.rpc("admin_grant_premium", {
+    p_profile_id: profileId,
+    p_plan_id: planId,
+    p_months: duration.months,
+  });
+
+  if (error) {
+    if (!isMissingRpc(error)) return fail(errors.describeError(error));
+    // Degrade ouvert : la migration 202612160002 n'est pas passee. Le geste
+    // reste possible, en deux temps et en le disant si le second echoue.
+    const fallback = await grantPremiumWithoutRpc(supabase, profileId, planId, duration.months, i18n);
+    if (!fallback.ok) return fallback;
+  }
+
+  await logAdminAction("grant_premium", "profile", profileId, {
+    plan_id: planId,
+    months: duration.months,
+  });
+  REFRESH();
+  return ok(
+    duration.months === null
+      ? i18n.t("Offre accordee, sans date de fin.")
+      : i18n.t("Offre accordee pour {0} mois.", { "0": duration.months }),
+  );
+}
+
+/**
+ * Le meme geste sans `admin_grant_premium()` : deux ecritures au lieu d'une
+ * transaction.
+ *
+ * ⚠️ IL N'EST PAS ATOMIQUE, et c'est pour cela qu'il nomme precisement ce qui
+ * a eu lieu quand la seconde ecriture echoue. Annoncer « l'offre n'a pas pu
+ * etre accordee » apres avoir clos l'abonnement precedent laisserait
+ * l'administrateur croire que rien n'a bouge, alors que le compte vient de
+ * perdre son acces.
+ */
+async function grantPremiumWithoutRpc(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  profileId: string,
+  planId: string,
+  months: number | null,
+  i18n: Awaited<ReturnType<typeof getRequestAdminI18n>>,
+): Promise<ActionResult> {
+  const errors = makeErrors(i18n.locale);
+
+  // Les gardes de la fonction, redits ici : sans eux, une offre
+  // professionnelle posee sur un joueur serait acceptee par la base — la cle
+  // etrangere ne regarde pas le type de compte — et donnerait a ce joueur les
+  // droits lus par `current_plan_features()`, dont l'acces a la base joueurs.
+  const [profile, plan] = await Promise.all([
+    supabase.from("profiles").select("role").eq("id", profileId).maybeSingle(),
+    supabase
+      .from("subscription_plans")
+      .select("target_role, is_active")
+      .eq("id", planId)
+      .maybeSingle(),
+  ]);
+  if (profile.error) return fail(errors.describeError(profile.error));
+  if (plan.error) return fail(errors.describeError(plan.error));
+  if (!profile.data) return fail(i18n.t("Ce compte est introuvable."));
+  if (!plan.data) return fail(i18n.t("Cette offre est introuvable."));
+  if (plan.data.target_role !== profile.data.role) {
+    return fail(i18n.t("Cette offre ne s'adresse pas a ce type de compte."));
+  }
+  if (!plan.data.is_active) return fail(i18n.t("Cette offre n'est plus proposee."));
+
+  const now = new Date();
+  const endsAt = months === null ? null : addMonthsClamped(now, months).toISOString();
+
+  // Clore l'abonnement en cours : l'index unique partiel n'en tolere qu'un
+  // seul actif. ⚠️ EXCEPTION ASSUMEE A LA REGLE `.select("id")` : zero ligne
+  // touchee est ici le cas NORMAL — un compte sans abonnement — donc seule
+  // l'erreur est un echec. C'est l'insertion qui suit qui est verifiee.
+  const closed = await supabase
+    .from("subscriptions")
+    .update({ status: "annulee", cancelled_at: now.toISOString() })
+    .eq("profile_id", profileId)
+    .eq("status", "active")
+    .select("id");
+  if (closed.error) return fail(errors.describeError(closed.error));
+
+  const created = await supabase
+    .from("subscriptions")
+    .insert({
+      profile_id: profileId,
+      plan_id: planId,
+      status: "active",
+      starts_at: now.toISOString(),
+      ends_at: endsAt,
+      // Un abonnement offert ne se renouvelle pas tout seul : a `ends_at`,
+      // il s'arrete.
+      auto_renew: false,
+    })
+    .select("id");
+
+  const lost = closed.data?.length
+    ? i18n.t(" L'abonnement precedent a ete clos : ce compte n'a plus d'offre active.")
+    : "";
+  if (created.error) return fail(errors.describeError(created.error) + lost);
+  if (!created.data?.length) {
+    return fail(i18n.t("Aucune ligne creee : l'offre n'a pas ete accordee.") + lost);
+  }
+
+  return ok("");
 }

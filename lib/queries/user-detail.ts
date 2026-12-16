@@ -159,7 +159,14 @@ export async function getUserFinances(profileId: string, role: string) {
         )
         .eq("profile_id", profileId)
         .order("created_at", { ascending: false }),
-      supabase.from("subscription_plans").select("id, code, label, price_amount, price_currency"),
+      // `target_role` et `is_active` servent la fenetre « accorder une
+      // offre » : elle ne propose que les offres actives qui s'adressent
+      // vraiment au type de ce compte. Une offre professionnelle posee sur
+      // un joueur serait acceptee par la cle etrangere et lui ouvrirait les
+      // droits lus par `current_plan_features()`.
+      supabase
+        .from("subscription_plans")
+        .select("id, code, label, price_amount, price_currency, target_role, is_active"),
       role === "player"
         ? supabase
             .from("scout_day_registrations")

@@ -28,6 +28,7 @@ import { DocumentPreviewDialog } from "@/components/admin/document-preview-dialo
 import { EmptyState } from "@/components/admin/empty-state";
 import { MediaPreviewDialog } from "@/components/admin/media-preview-dialog";
 import { Panel, PanelHeader } from "@/components/admin/panel";
+import { PremiumDialog, type PremiumOption } from "@/components/admin/premium-dialog";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { SegmentedNav } from "@/components/admin/segmented-nav";
 import { StatCard } from "@/components/admin/stat-card";
@@ -56,7 +57,7 @@ import {
   updateProfessionalProfile,
   updateProfileCore,
 } from "@/lib/actions/users";
-import { activatePaymentManually, setSubscriptionStatus } from "@/lib/actions/finances";
+import { activatePaymentManually, grantPremium, setSubscriptionStatus } from "@/lib/actions/finances";
 import { requirePermission } from "@/lib/auth";
 import { ageFromBirthDate, initials } from "@/lib/format";
 import { ACCOUNT_STATUS, DOCUMENT_STATUS, FOOT_PREFERENCE, IDENTITY_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, PAYMENT_TYPE, PLAN_CODE, PLAYER_LEVEL, REGISTRATION_STATUS, ROLE, SUBSCRIPTION_STATUS } from "@/lib/labels";
@@ -68,6 +69,7 @@ import {
 } from "@/lib/queries/user-detail";
 import { accountAvatarUrl } from "@/lib/queries/profiles";
 import { privateStorageUrl, storageUrl } from "@/lib/supabase/config";
+import { PREMIUM_MONTHS, PREMIUM_UNLIMITED } from "@/lib/premium-grant";
 import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -1052,6 +1054,51 @@ async function FinancesView({ profileId, role }: { profileId: string; role: stri
     .filter((payment) => ["reussi", "active_manuellement"].includes(String(payment.status)))
     .reduce((acc, payment) => acc + Number(payment.amount ?? 0), 0);
 
+  /**
+   * Les offres que l'on peut accorder a CE compte.
+   *
+   * ⚠️ FILTREES SUR `target_role`, PAS SUR LE NOM DE L'OFFRE. Rien dans le
+   * schema n'empeche de poser une offre professionnelle sur un joueur —
+   * `subscriptions.plan_id` est une simple cle etrangere — et ce joueur
+   * heriterait alors des droits lus par `current_plan_features()`, dont
+   * l'acces a la base joueurs. Le meme garde existe dans
+   * `admin_grant_premium()` : celui-ci evite de proposer le geste, celui-la
+   * le refuse.
+   *
+   * Les offres payantes d'abord, et seules si elles existent : « accorder
+   * Premium » est le geste demande. Un catalogue ou aucune offre n'a de
+   * tarif — une base de demonstration — retombe sur les offres actives, pour
+   * que le bouton ne disparaisse pas sans rien dire.
+   */
+  const rolePlans = [...data.plans.values()]
+    .map((plan) => plan as Record<string, unknown>)
+    .filter((plan) => plan.target_role === role && plan.is_active !== false)
+    .sort((a, b) => Number(b.price_amount ?? 0) - Number(a.price_amount ?? 0));
+  const paidPlans = rolePlans.filter((plan) => Number(plan.price_amount ?? 0) > 0);
+  const grantablePlans = paidPlans.length ? paidPlans : rolePlans;
+
+  const planOptions: PremiumOption[] = grantablePlans.map((plan) => ({
+    value: String(plan.id),
+    // Le tarif enregistre voyage avec le nom : deux offres professionnelles
+    // ne se distinguent que par lui.
+    label: Number(plan.price_amount ?? 0)
+      ? `${i18n.labels.label(PLAN_CODE, plan.code as string)} — ${i18n.format.formatAmount(
+          Number(plan.price_amount ?? 0),
+          (plan.price_currency as string | null) ?? undefined,
+        )}`
+      : i18n.labels.label(PLAN_CODE, plan.code as string),
+  }));
+
+  // « Sans date de fin » en tete : c'est la demande la plus directe, et elle
+  // n'est pas une duree, donc elle ne peut pas se ranger parmi les nombres.
+  const durationOptions: PremiumOption[] = [
+    { value: PREMIUM_UNLIMITED, label: i18n.t("A vie (sans date de fin)") },
+    ...PREMIUM_MONTHS.map((months) => ({
+      value: String(months),
+      label: i18n.t("{0} mois", { "0": months }),
+    })),
+  ];
+
   return (
     <>
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -1071,7 +1118,35 @@ async function FinancesView({ profileId, role }: { profileId: string; role: stri
       </section>
 
       <Panel>
-        <PanelHeader title={i18n.t("Abonnements")} description={i18n.t("Historique des souscriptions du compte.")} />
+        <PanelHeader
+          title={i18n.t("Abonnements")}
+          description={i18n.t("Historique des souscriptions du compte.")}
+          // Le bouton n'apparait que si une offre s'adresse a ce type de
+          // compte : un administrateur n'en a aucune, et lui proposer le
+          // geste serait une impasse.
+          action={
+            planOptions.length ? (
+              <PremiumDialog
+                action={grantPremium.bind(null, profileId)}
+                plans={planOptions}
+                durations={durationOptions}
+                copy={{
+                  trigger: i18n.t("Passer en Premium"),
+                  title: i18n.t("Accorder une offre"),
+                  description: i18n.t(
+                    "Choisissez l'offre et sa duree. Sans date de fin, elle reste active tant qu'elle n'est pas annulee.",
+                  ),
+                  planLabel: i18n.t("Offre"),
+                  durationLabel: i18n.t("Duree"),
+                  submit: i18n.t("Accorder"),
+                  note: i18n.t(
+                    "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.",
+                  ),
+                }}
+              />
+            ) : null
+          }
+        />
         {!data.subscriptions.length ? (
           <EmptyState title={i18n.t("Aucun abonnement")} />
         ) : (

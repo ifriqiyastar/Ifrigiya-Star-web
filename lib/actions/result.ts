@@ -43,6 +43,15 @@ const BUSINESS_RULE_EN: Record<string, string> = {
   guardian_name_required: "The legal representative's name is required.",
   player_missing: "This player profile no longer exists.",
   unknown_channel: "Unknown channel for recording the consent.",
+  // Migration 202612160002 de ce depot : l'administration accorde une offre a
+  // un compte. Memes SQLSTATE 42501 que les refus RLS, distingues par le
+  // `hint` — sans quoi l'ecran afficherait la longue explication « policy
+  // manquante » pour un simple choix d'offre incoherent.
+  premium_duration_invalid: "The duration must be between 1 and 120 months.",
+  premium_profile_missing: "This account could not be found.",
+  premium_plan_missing: "This offer could not be found.",
+  premium_plan_role_mismatch: "This offer does not apply to this type of account.",
+  premium_plan_inactive: "This offer is no longer available.",
 };
 
 /**
@@ -65,6 +74,10 @@ const RPC_MIGRATIONS: Record<string, string> = {
   // cache du schema » a un administrateur qui n'a aucun moyen de deviner
   // laquelle appliquer.
   record_guardian_consent: "0134_admin_records_guardian_consent.sql",
+  // ⚠️ Celle-ci n'apparaitra jamais a l'ecran : `grantPremium()` rattrape
+  // `PGRST202` et refait le geste en deux ecritures. Elle est listee pour que
+  // la ligne existe le jour ou un autre appelant l'oublierait.
+  admin_grant_premium: "202612160002_admin_grant_premium.sql",
 };
 
 /** Vrai quand Postgres ne connait pas la fonction appelee. */
