@@ -4,6 +4,14 @@ import {
   type PeriodRevenue,
   type RawRevenueKeys,
 } from "@/lib/queries/dashboard-revenue";
+import {
+  periodSignupsFromRow,
+  signupViewsFromRow,
+  type PeriodSignups,
+  type RawSignupKeys,
+  type SignupStep,
+  type SignupViews,
+} from "@/lib/queries/dashboard-signups";
 import { createClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -23,6 +31,14 @@ export type {
   RevenueSeriesRow,
 } from "@/lib/queries/dashboard-revenue";
 export { monthlySeries } from "@/lib/queries/dashboard-revenue";
+export type {
+  PeriodSignups,
+  SignupBucket,
+  SignupStep,
+  SignupSeriesRow,
+  SignupViews,
+} from "@/lib/queries/dashboard-signups";
+export { signupTrend } from "@/lib/queries/dashboard-signups";
 
 export type DashboardPayload = {
   users: { role: string; total: number; actifs: number; nouveaux_30j: number }[] | null;
@@ -60,6 +76,19 @@ export type DashboardExtras = {
   nextEventRegistrations: number;
   /** `null` = la base ne sait pas fenetrer les revenus ; voir `PeriodRevenue`. */
   revenue: PeriodRevenue | null;
+  /**
+   * `null` = la base ne sait pas compter les inscriptions dans le temps.
+   * ⚠️ Pas un zero : une serie vide (periode sans inscription) et une serie
+   * absente (fonction d'une version anterieure) ne se disent pas pareil a
+   * l'ecran.
+   */
+  signups: PeriodSignups | null;
+  /**
+   * Les quatre pas d'un coup, pour que le selecteur n'ait plus a naviguer.
+   * `null` quand la base ne sait pas les rendre : l'ecran retombe alors sur
+   * `signups` seul, et le selecteur redevient des liens.
+   */
+  signupViews: SignupViews | null;
   /** En millisecondes. `null` quand aucun dossier n'est exploitable. */
   approvalDelay: number | null;
   plans: DashboardPlan[];
@@ -86,7 +115,14 @@ export type DashboardPlan = {
   activeCount: number;
 };
 
-export async function getDashboard(periodDays = 30) {
+/**
+ * ⚠️ LE PAS DES INSCRIPTIONS EST UN ARGUMENT A PART, pas une deduction de
+ * `periodDays`. Les revenus restent fenetres sur la periode choisie ; les
+ * inscriptions ont leur propre pas et leur propre fenetre depuis
+ * 202612160003, parce qu'aucun reglage de periode ne permettait de les voir
+ * par annee, ni par jour sans reduire toute la page a sept jours.
+ */
+export async function getDashboard(periodDays = 30, signupStep?: SignupStep) {
   const supabase = await createClient();
 
   // ⚠️ DEUX APPELS, PAS QUINZE. `get_admin_dashboard()` vient de l'app mobile
@@ -96,10 +132,25 @@ export async function getDashboard(periodDays = 30) {
   // inscriptions du prochain evenement comprises — elles coutaient une vague
   // de plus, puisqu'elles dependaient de l'evenement trouve par la
   // precedente.
-  const [rpc, fast] = await Promise.all([
+  const [rpc, fastWithStep] = await Promise.all([
     supabase.rpc("get_admin_dashboard"),
-    supabase.rpc("admin_dashboard_counts", { p_period_days: periodDays }),
+    supabase.rpc("admin_dashboard_counts", {
+      p_period_days: periodDays,
+      p_signup_step: signupStep ?? null,
+    }),
   ]);
+
+  // ⚠️ DEUX SIGNATURES, PAS DEUX FONCTIONS. 202612160003 ajoute
+  // `p_signup_step` en REMPLACANT la signature a un argument : les laisser
+  // coexister rendrait l'appel a un seul argument ambigu cote PostgREST
+  // (`PGRST203`). Un projet qui n'a pas la migration ne connait donc que
+  // l'ancienne et repond `PGRST202` a l'appel a deux arguments ; on
+  // rejoue alors l'ancien. Un aller-retour de plus, dans ce seul cas, et le
+  // selecteur de pas disparait au lieu du tableau de bord.
+  const fast =
+    fastWithStep.error && isMissingRpc(fastWithStep.error)
+      ? await supabase.rpc("admin_dashboard_counts", { p_period_days: periodDays })
+      : fastWithStep;
 
   // La regle du depot : degrader a l'ouverture. Fonction absente (migration
   // pas passee) ou execution revoquee, et les douze lectures d'origine
@@ -135,7 +186,7 @@ export async function getDashboard(periodDays = 30) {
  * OPTIONNELLES : une base portant la version precedente de la fonction ne les
  * rend pas, et `periodRevenueFromRow()` repond alors `null` plutot que zero.
  */
-type CountsRow = RawRevenueKeys & {
+type CountsRow = RawRevenueKeys & RawSignupKeys & {
   visible_players?: number;
   active_7d?: number;
   active_30d?: number;
@@ -182,6 +233,8 @@ function extrasFromRow(row: CountsRow): DashboardExtras {
     nextEvent: row.next_event ?? null,
     nextEventRegistrations: Number(row.next_event_registrations ?? 0),
     revenue: periodRevenueFromRow(row),
+    signups: periodSignupsFromRow(row),
+    signupViews: signupViewsFromRow(row),
     // ⚠️ `Number(null)` vaut 0, et un delai d'approbation de zero se lirait
     // comme une decision instantanee : l'absence reste `null`.
     approvalDelay: delay === null || delay === undefined ? null : Number(delay),
@@ -330,6 +383,14 @@ async function dashboardExtrasBySeparateReads(
     // sont exacts, et annonce « 12 derniers mois » au lieu de la periode
     // choisie : la fonction disparait, le chiffre reste vrai.
     revenue: null,
+    // ⚠️ NI COURBE D'INSCRIPTIONS SANS LA FONCTION, pour la meme raison que
+    // les revenus : la reconstituer ici voudrait dire ramener les profils
+    // de la periode ligne a ligne pour les grouper en JavaScript — donc un
+    // plafond de lignes, donc un graphique silencieusement tronque sous un
+    // intitule qui promet une periode. `null` fait dire au panneau qu'il ne
+    // sait pas, ce qui est la seule reponse honnete.
+    signups: null,
+    signupViews: null,
     approvalDelay: averageDelay(approvals.data ?? []),
     plans: (plans.data ?? []).map((plan) => ({
       id: plan.id as string,

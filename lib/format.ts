@@ -48,11 +48,34 @@ type Formatters = {
   date: Intl.DateTimeFormat;
   dateTime: Intl.DateTimeFormat;
   month: Intl.DateTimeFormat;
+  shortMonth: Intl.DateTimeFormat;
+  year: Intl.DateTimeFormat;
   shortDay: Intl.DateTimeFormat;
   number: Intl.NumberFormat;
 };
 
 const cache = new Map<AdminLocale, Formatters>();
+
+/**
+ * Les formateurs d'heure sont caches par couple **langue + fuseau** : le
+ * fuseau etant un argument, une seule instance par langue ne suffirait pas,
+ * et en construire une a chaque etiquette couterait vingt-quatre
+ * instanciations par rendu du graphique.
+ */
+const hourCache = new Map<string, Intl.DateTimeFormat>();
+
+function hourFormat(locale: AdminLocale, timeZone: string): Intl.DateTimeFormat {
+  const key = `${locale}|${timeZone}`;
+  const cached = hourCache.get(key);
+  if (cached) return cached;
+  const built = new Intl.DateTimeFormat(LOCALE_TAG[locale], {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  });
+  hourCache.set(key, built);
+  return built;
+}
 
 function intl(locale: AdminLocale): Formatters {
   const cached = cache.get(locale);
@@ -70,6 +93,11 @@ function intl(locale: AdminLocale): Formatters {
     }),
     month: new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }),
     shortDay: new Intl.DateTimeFormat(tag, { day: "2-digit", month: "short" }),
+    // Mois abrege SANS l'annee : la graduation d'un graphique a douze
+    // colonnes ne peut pas porter « decembre 2026 » douze fois — l'intitule
+    // deborde ou se fait tronquer, et « Septembre… » ne nomme plus rien.
+    shortMonth: new Intl.DateTimeFormat(tag, { month: "short" }),
+    year: new Intl.DateTimeFormat(tag, { year: "numeric" }),
     number: new Intl.NumberFormat(tag),
   };
   cache.set(locale, built);
@@ -99,6 +127,36 @@ export function makeFormat(locale: AdminLocale = DEFAULT_ADMIN_LOCALE) {
   function formatMonth(value: string | null | undefined) {
     if (!value) return "—";
     return f.month.format(new Date(value));
+  }
+
+  /**
+   * Heure d'une tranche horaire (« 15:00 »), dans un fuseau **explicite**.
+   *
+   * ⚠️ LE FUSEAU EST UN ARGUMENT, PAS UN DEFAUT D'ENVIRONNEMENT. Le rendu
+   * serveur tourne en UTC : sans fuseau impose, une etiquette d'heure y
+   * serait decalee par rapport a la tranche qu'elle designe, et le
+   * graphique repondrait faux a la seule question qu'un pas horaire pose —
+   * a quelle heure. L'appelant fournit `PLATFORM_TIME_ZONE`.
+   *
+   * Heure ET minutes, dans les deux langues : `{ hour: "2-digit" }` seul
+   * rend « 15 h » en francais mais « 15 » tout court en anglais, ou le
+   * nombre nu ne se lit plus comme une heure.
+   */
+  function formatHour(value: string | null | undefined, timeZone: string) {
+    if (!value) return "—";
+    return hourFormat(locale, timeZone).format(new Date(value));
+  }
+
+  /** Annee seule (« 2026 »), pour une graduation au pas de l'annee. */
+  function formatYear(value: string | null | undefined) {
+    if (!value) return "—";
+    return f.year.format(new Date(value));
+  }
+
+  /** Mois abrege seul (« dec. »), pour une graduation ou la place manque. */
+  function formatShortMonth(value: string | null | undefined) {
+    if (!value) return "—";
+    return f.shortMonth.format(new Date(value));
   }
 
   /**
@@ -156,6 +214,9 @@ export function makeFormat(locale: AdminLocale = DEFAULT_ADMIN_LOCALE) {
     formatShortDay,
     formatDateTime,
     formatMonth,
+    formatShortMonth,
+    formatYear,
+    formatHour,
     formatAmount,
     formatNumber,
     timeAgo,
@@ -194,6 +255,9 @@ export const formatDate = defaults.formatDate;
 export const formatShortDay = defaults.formatShortDay;
 export const formatDateTime = defaults.formatDateTime;
 export const formatMonth = defaults.formatMonth;
+export const formatShortMonth = defaults.formatShortMonth;
+export const formatYear = defaults.formatYear;
+export const formatHour = defaults.formatHour;
 export const formatAmount = defaults.formatAmount;
 export const formatNumber = defaults.formatNumber;
 export const timeAgo = defaults.timeAgo;

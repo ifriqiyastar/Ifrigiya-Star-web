@@ -46,6 +46,7 @@
   --color-info: var(--info);
   --color-viz-1: var(--viz-1);
   --color-viz-2: var(--viz-2);
+  --color-viz-3: var(--viz-3);
   --color-brand-from: var(--brand-from);
   --color-brand-to: var(--brand-to);
   --color-surface: var(--surface);
@@ -98,6 +99,13 @@
      chroma, separation daltonisme, contraste) sur fond blanc. */
   --viz-1: #5f8a00;
   --viz-2: #2E6FD0;
+  /* Troisieme serie (comptes d'administration dans « Nouvelles
+     inscriptions »). Le gris de `--muted-foreground` avait ete essaye
+     d'abord : il echoue deux controles — il n'a pas assez de chroma pour
+     se lire comme une couleur de serie, et il se distingue mal du bleu
+     meme en vision normale (ecart 14,2 pour un plancher de 15). Ce teal
+     passe les cinq controles aux cotes des deux autres. */
+  --viz-3: #00938A;
 
   --chart-1: #8bcc00;
   --chart-2: #60646C;
@@ -159,9 +167,13 @@
   --warning: #F5B942;
   --info: #6BA8F5;
 
-  /* Couple valide sur la surface de carte sombre #171718. */
+  /* Trio valide sur la surface de carte sombre #171718 : bande de clarte,
+     plancher de chroma, separation daltonisme (pire paire adjacente
+     ecart 13,6 en deuteranopie), plancher de vision normale (15,6) et
+     contraste. Mesure, pas estime. */
   --viz-1: #74a600;
   --viz-2: #4E90E8;
+  --viz-3: #00A89B;
 
   --chart-1: #aff70f;
   --chart-2: #8bcc00;

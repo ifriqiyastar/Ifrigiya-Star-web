@@ -19,8 +19,10 @@ import { cn } from "@/lib/utils";
  * Le spinner occupe toujours sa place (`opacity`) pour ne rien decaler a
  * son apparition.
  *
- * Le segment de flux (`?flux=`) est conserve : changer de periode ne doit pas
- * remettre « Tous flux » a la place du filtre choisi juste a cote.
+ * Le segment de flux (`?flux=`) et le pas des inscriptions (`?pas=`) sont
+ * conserves : changer de periode ne doit remettre ni « Tous flux » ni le pas
+ * par defaut a la place de ce qui a ete choisi juste a cote. Un filtre qu'un
+ * voisin reinitialise en silence n'est pas un filtre.
  */
 export function DashboardPeriod({ value }: { value: number }) {
   const router = useRouter();
@@ -31,8 +33,10 @@ export function DashboardPeriod({ value }: { value: number }) {
 
   function choose(period: string) {
     const query = new URLSearchParams({ periode: period });
-    const flux = searchParams.get("flux");
-    if (flux) query.set("flux", flux);
+    for (const key of ["flux", "pas"]) {
+      const value = searchParams.get(key);
+      if (value) query.set(key, value);
+    }
     startTransition(() => {
       router.push(localePath(locale, `/admin?${query.toString()}`), { scroll: false });
     });

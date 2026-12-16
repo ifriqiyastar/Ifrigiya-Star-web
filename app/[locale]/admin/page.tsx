@@ -34,9 +34,12 @@ import { firstAccessiblePath } from "@/components/admin/nav-items";
 import { PageHeader } from "@/components/admin/page-header";
 import { Panel } from "@/components/admin/panel";
 import { RevenueChart, type RevenueRow } from "@/components/admin/revenue-chart";
+import { SignupPanel } from "@/components/admin/signup-panel";
+import { MiniMetric } from "@/components/admin/mini-metric";
 import { StatCard } from "@/components/admin/stat-card";
 import { getDashboard } from "@/lib/queries/dashboard";
 import { monthlySeries } from "@/lib/queries/dashboard-revenue";
+import { type SignupStep } from "@/lib/queries/dashboard-signups";
 import { fetchQueueCounts } from "@/lib/queries/admin-queue";
 import { getAdminAccess, requireAdmin, type AdminPermission } from "@/lib/auth";
 import { makeFormat } from "@/lib/format";
@@ -86,7 +89,36 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
   // differentes — la tuile additionnait les joueurs et les justificatifs, la
   // pastille les quatre files — et deux nombres pour la meme chose, cote a
   // cote, sur le meme ecran.
-  const [data, queue] = await Promise.all([getDashboard(period), fetchQueueCounts()]);
+  /**
+   * ⚠️ LE PAS DU GRAPHIQUE D'INSCRIPTIONS EST A PART DU SELECTEUR DE
+   * PERIODE, et c'est delibere. La periode gouverne les revenus et les
+   * comptes actifs ; le pas gouverne les inscriptions et emporte sa propre
+   * fenetre — quatorze jours, douze semaines, douze mois ou cinq annees.
+   * Les lier ferait disparaitre deux lectures que le client demande : par
+   * annee (aucune periode ne va au-dela de douze mois) et par jour sans
+   * reduire toute la page a sept jours. Chaque panneau ecrit la fenetre
+   * qu'il mesure, ce qui est la seule facon honnete d'en afficher deux.
+   */
+  const requestedStep = typeof resolved.pas === "string" ? resolved.pas : "semaine";
+  const signupStep: SignupStep = (["jour", "semaine", "mois", "annee"] as const).includes(
+    requestedStep as SignupStep,
+  )
+    ? (requestedStep as SignupStep)
+    : "semaine";
+
+  // Les URL du repli en liens, calculees ici : `i18n.path()` est serveur, et
+  // une fonction ne traverse pas la frontiere vers un composant client.
+  const signupStepHrefs = Object.fromEntries(
+    (["jour", "semaine", "mois", "annee"] as const).map((step) => [
+      step,
+      i18n.path(`/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${step}`),
+    ]),
+  ) as Record<SignupStep, string>;
+
+  const [data, queue] = await Promise.all([
+    getDashboard(period, signupStep),
+    fetchQueueCounts(),
+  ]);
   const payload = data.payload;
 
   const users = payload?.users ?? [];
@@ -193,6 +225,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
         : totalRevenue > 0
           ? "sans-precedent"
           : null;
+
+  /**
+   * ⚠️ LES INSCRIPTIONS SONT UNE SERIE OU RIEN — jamais un zero. `signups`
+   * vaut `null` quand la base porte une version de `admin_dashboard_counts()`
+   * anterieure a 202612160001 : le panneau le dit alors, au lieu de dessiner
+   * un graphique plat qui annoncerait « aucune inscription » a un projet qui
+   * en enregistre tous les jours. Meme lecon que les revenus, meme forme.
+   */
+  const signups = data.signups;
+  // Tout ce qui se deduit du pas — fenetre mesuree, evolution, part du
+  // parc, onglet actif — a suivi le selecteur dans `SignupPanel` : ces
+  // valeurs changent sans que la page soit rendue de nouveau, donc elles
+  // ne peuvent plus etre calculees ici.
 
   /**
    * Le taux de reussite des encaissements, sur la fenetre quand la base sait
@@ -581,8 +626,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
                   // les enchainer prefixait deux fois, et l'onglet menait a
                   // `/en/en/admin?flux=…`. Invisible en francais, ou
                   // `localePath` ne prefixe rien — cassé en anglais et en arabe.
+                  // Le pas des inscriptions voyage avec : changer de flux
+                  // ne doit pas remettre le graphique voisin a son pas par
+                  // defaut.
                   href={i18n.path(
-                    `/admin?periode=${period}${tab.value === "tous" ? "" : `&flux=${tab.value}`}`,
+                    `/admin?periode=${period}${tab.value === "tous" ? "" : `&flux=${tab.value}`}&pas=${signupStep}`,
                   )}
                   className={cn(
                     "micro-label inline-flex min-h-9 shrink-0 items-center gap-1 rounded px-2.5 py-1 transition-colors sm:min-h-0",
@@ -700,6 +748,29 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
           </Link>
         </Panel>
       </div>
+
+      {/* Croissance du parc : combien de comptes ont ete crees, et quand. Le
+          panneau voisin montre la REPARTITION du parc, qui est une photo ;
+          celui-ci montre son rythme.
+
+          ⚠️ COMPOSANT CLIENT, A DESSEIN — l'exception a la regle « l'etat
+          d'un filtre vit dans l'URL ». Cette regle existe pour que la page
+          reste serveur et re-interroge ; ici c'est exactement ce qu'il
+          fallait eviter, puisque re-interroger veut dire refaire tout le
+          tableau de bord pour regrouper autrement des lignes deja lues. Les
+          quatre pas arrivent ensemble et le selecteur n'est plus qu'un
+          index. L'URL reste a jour (`history.replaceState`), donc un lien
+          copie repart du bon pas. */}
+      <SignupPanel
+        views={data.signupViews}
+        single={signups}
+        initialStep={signupStep}
+        period={period}
+        flux={flux}
+        directoryHref={href("/admin/utilisateurs")}
+        stepHrefs={signupStepHrefs}
+      />
+
 
       {/* Entonnoir d'inscription et catalogue d'offres. */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -896,34 +967,5 @@ function daysUntil(date: string, d: AdminDictionary["dashboard"]) {
   return fill(d.inDays, { days });
 }
 
-/** Une mesure compacte dans l'en-tete d'un panneau (maquette « flux financiers »). */
-function MiniMetric({
-  label: name,
-  value,
-  hint,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone?: "default" | "brand";
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="micro-label text-muted-foreground">{name}</p>
-      <p
-        className={cn(
-          // Trois colonnes des le telephone : a ~100 px de case, un montant
-          // formate (« 1 234,56 TND ») depassait en 16 px.
-          "mt-1 font-heading text-sm leading-tight font-bold tabular-nums sm:text-base",
-          tone === "brand" ? "text-brand" : "text-foreground",
-        )}
-      >
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-[0.6875rem] text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
 
 

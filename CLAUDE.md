@@ -299,7 +299,16 @@ references below.
 ## Code conventions
 
 - **Filter/tab state lives in the URL**, never in component state, so pages stay
-  Server Components that re-query. `FilterBar` and `Pagination` receive the
+  Server Components that re-query. ⚠️ **One documented exception**, the signup
+  step selector on `/admin` (`SignupPanel`): re-querying there meant re-rendering
+  the *whole* dashboard — `get_admin_dashboard()`, `admin_dashboard_counts()`,
+  the queue counts, ~2 s of measured network on a warm connection — to regroup a
+  few dozen rows already read. `admin_dashboard_counts()` returns all four steps
+  at once (`signup_views`, migration `202612160006`), the step is local state, and
+  `history.replaceState` keeps `?pas=` shareable without a server render. The
+  exception is earned by the round-trip cost, not by convenience: it applies when
+  every option's data is already in hand and re-querying would redo work that
+  cannot change. `FilterBar` and `Pagination` receive the
   already-awaited `searchParams` as a plain `params` record and build hrefs from
   it — they never call `useSearchParams()`. Tabs are links (`SegmentedNav`), so
   each view only loads its own data.
