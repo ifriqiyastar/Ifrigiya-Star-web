@@ -2289,7 +2289,10 @@
     "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Rates fetched. Not quoted by the provider: {list} — enter these by hand.",
     "Taux releves chez le fournisseur.": "Rates fetched from the provider.",
     "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.": "Amounts shown in {currency}. Not quoted: {list} — enter these by hand.",
-    "Montants presentes en {currency}, aux taux du jour.": "Amounts shown in {currency}, at today's rates."
+    "Montants presentes en {currency}, aux taux du jour.": "Amounts shown in {currency}, at today's rates.",
+    "Montants convertis en {currency}{date}.": "Amounts converted into {currency}{date}.",
+    ", taux du {date}": ", rate of {date}",
+    "Non converti faute de taux : {list}. Ces paiements ne sont pas comptes.": "Not converted, no rate available: {list}. Those payments are not counted."
   },
   "validations": {
     "metaTitle": "Validations",

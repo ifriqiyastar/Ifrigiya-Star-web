@@ -17,6 +17,8 @@ import {
   SUBSCRIPTION_STATUS,
 } from "@/lib/labels";
 import { FINANCE_HISTORY_LIMIT, type AccountHistory } from "@/lib/queries/finance-history";
+import { rateFor } from "@/lib/currency-conversion";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { COLLECTED_STATUSES } from "@/lib/queries/finance-stats";
 import type { ProfileSummary } from "@/lib/queries/profiles";
 import { cn } from "@/lib/utils";
@@ -91,13 +93,30 @@ export async function AccountHistoryDialog({
    * nomme — et quand le compte en melange plusieurs, le dire vaut mieux
    * qu'un nombre qui ne mesure rien.
    */
+  // ⚠️ LA MEME CONVERSION QUE LE RESTE DE L'ECRAN. Ce total vivait a cote de
+  // tuiles converties en gardant sa propre devise : deux unites dans la meme
+  // fenetre. `fetchCurrencyConversion()` est memoisee sur la duree du rendu,
+  // donc la relire ici ne coute pas un aller-retour de plus.
+  const conversion = await fetchCurrencyConversion();
   const collectedRows = history.payments.filter((row) =>
     (COLLECTED_STATUSES as readonly string[]).includes(row.status),
   );
   const perCurrency = new Map<string, number>();
   for (const row of collectedRows) {
     const code = (row.currency ?? "TND").toUpperCase();
-    perCurrency.set(code, (perCurrency.get(code) ?? 0) + Number(row.amount ?? 0));
+    const amount = Number(row.amount ?? 0);
+    if (conversion.target) {
+      const rate = rateFor(code, conversion.target, conversion.rates);
+      // Sans taux, le paiement sort du total plutot que d'y entrer dans une
+      // autre unite.
+      if (rate === null) continue;
+      perCurrency.set(
+        conversion.target,
+        (perCurrency.get(conversion.target) ?? 0) + amount * rate,
+      );
+      continue;
+    }
+    perCurrency.set(code, (perCurrency.get(code) ?? 0) + amount);
   }
   const ranked = [...perCurrency.entries()].sort((a, b) => b[1] - a[1]);
   const collectedCurrency = ranked[0]?.[0] ?? null;

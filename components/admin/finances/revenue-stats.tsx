@@ -11,6 +11,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import type { FinanceRevenueStats, MonthOption } from "@/lib/queries/finance-stats";
+import type { CurrencyConversion } from "@/lib/currency-conversion";
 
 /** Un jeu de mesures par carte : chacune porte son propre mois. */
 export type RevenueCards = {
@@ -53,10 +54,16 @@ export async function RevenueStats({
   cards,
   basePath,
   params,
+  conversion,
+  dropped,
 }: {
   cards: RevenueCards;
   basePath: string;
   params: Record<string, string | undefined>;
+  /** La devise de presentation et ses taux, ou une cible nulle. */
+  conversion: CurrencyConversion;
+  /** Les devises ecartees faute de taux. Nommees, jamais tues. */
+  dropped: string[];
 }) {
   const i18n = await getAdminI18n();
   const { formatAmount, formatDate, formatMonth, formatNumber } = i18n.format;
@@ -111,8 +118,11 @@ export async function RevenueStats({
    * Des liens, comme le select de mois juste a cote : l'etat vit dans l'URL
    * et la page reste serveur.
    */
+  // ⚠️ PAS DE SELECTEUR DE DEVISE QUAND TOUT EST CONVERTI : il n'y a plus
+  // qu'une unite a l'ecran, et proposer d'en changer laisserait croire que
+  // les montants sont encore ventiles.
   const currencyPicker =
-    lead.currencies.length > 1 ? (
+    !conversion.target && lead.currencies.length > 1 ? (
       <div className="flex flex-wrap items-center gap-2">
         <span className="micro-label text-muted-foreground">{i18n.t("Devise")}</span>
         {lead.currencies.map((code) => {
@@ -287,10 +297,31 @@ export async function RevenueStats({
             total ne voulait rien dire, sans le rendre lisible. Les chiffres
             portent desormais sur une seule devise — le selecteur ci-dessus
             en change — et il ne reste a dire que ce qui est ecarte. */}
-        {lead.currencies.length > 1 ? (
+        {/* Converti : on dit dans quelle devise, a quelle date et d'ou
+            vient le taux. Non converti : on dit que les devises ne sont pas
+            additionnees. Les deux disent ce que le chiffre vaut. */}
+        {conversion.target ? (
+          <li>
+            {i18n.t("Montants convertis en {currency}{date}.", {
+              currency: conversion.target,
+              date: conversion.updatedAt
+                ? i18n.t(", taux du {date}", { date: formatDate(conversion.updatedAt) })
+                : "",
+            })}
+          </li>
+        ) : lead.currencies.length > 1 ? (
           <li>
             {i18n.t("Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.", {
               list: lead.currencies.filter((code) => code !== lead.currency).join(", "),
+            })}
+          </li>
+        ) : null}
+        {/* ⚠️ CE QUI A ETE ECARTE SE DIT. Un paiement sans taux sort des
+            totaux ; le taire ferait croire le releve complet. */}
+        {dropped.length ? (
+          <li className="text-warning">
+            {i18n.t("Non converti faute de taux : {list}. Ces paiements ne sont pas comptes.", {
+              list: dropped.join(", "),
             })}
           </li>
         ) : null}

@@ -6,6 +6,8 @@ import { RevenueStats } from "@/components/admin/finances/revenue-stats";
 import { StatCard } from "@/components/admin/stat-card";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import { COLLECTED_STATUSES, financeRevenueStats, parseMonth } from "@/lib/queries/finance-stats";
+import { rateFor } from "@/lib/currency-conversion";
+import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -102,7 +104,40 @@ export async function FinanceMetrics({
       supabase.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
     ]);
 
-  const payments = allPayments ?? [];
+  // Lue a part : `fetchCurrencyConversion()` est memoisee par `cache()` sur
+  // la duree du rendu, et releve le barème du jour une fois par heure pour
+  // tout le monde.
+  const conversion = await fetchCurrencyConversion();
+
+  const rawPayments = allPayments ?? [];
+
+  /**
+   * ⚠️⚠️ LA CONVERSION S'APPLIQUE ICI AUSSI, ET D'ABORD. Le tableau de bord
+   * presentait ses montants dans la devise choisie pendant que ces ecrans
+   * restaient en USD ou en TND : deux ecrans, deux unites, le meme argent.
+   * Un lecteur qui passe de l'un a l'autre ne peut pas deviner lequel suivre.
+   *
+   * Chaque paiement est converti AVANT toute agregation, et tout ce qui
+   * suit — tuiles, mois, projection, cumul — travaille alors sur une seule
+   * unite sans rien savoir du change. Convertir les totaux a la fin aurait
+   * demande de reprendre chaque mesure une a une.
+   *
+   * ⚠️ UN PAIEMENT SANS TAUX EST ECARTE, PAS COMPTE A 1 : sa devise est
+   * nommee plus bas. Le compter tel quel melangerait les unites, c'est-a-dire
+   * remettrait le defaut que tout ceci sert a retirer.
+   */
+  const dropped = new Set<string>();
+  const payments = !conversion.target
+    ? rawPayments
+    : rawPayments.flatMap((row) => {
+        const code = String(row.currency ?? "TND").toUpperCase();
+        const rate = rateFor(code, conversion.target!, conversion.rates);
+        if (rate === null) {
+          dropped.add(code);
+          return [];
+        }
+        return [{ ...row, amount: Number(row.amount ?? 0) * rate, currency: conversion.target! }];
+      });
 
   /**
    * ⚠️⚠️ LES TROIS TUILES NE SOMMENT PLUS AU TRAVERS DES DEVISES. Elles
@@ -213,7 +248,13 @@ export async function FinanceMetrics({
           title={i18n.t("Revenus par mois et projection comptable")}
           description={i18n.t("Recalcules depuis la date d'encaissement, decomposes par type de paiement.")}
         />
-        <RevenueStats cards={cards} basePath={basePath} params={params} />
+        <RevenueStats
+          cards={cards}
+          basePath={basePath}
+          params={params}
+          conversion={conversion}
+          dropped={[...dropped].sort()}
+        />
       </Panel>
     </>
   );

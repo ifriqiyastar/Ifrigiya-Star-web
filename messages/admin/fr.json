@@ -2289,7 +2289,10 @@
     "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.": "Taux releves. Non cotees par le fournisseur : {list} — a saisir a la main.",
     "Taux releves chez le fournisseur.": "Taux releves chez le fournisseur.",
     "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.": "Montants presentes en {currency}. Non cotees : {list} — a saisir a la main.",
-    "Montants presentes en {currency}, aux taux du jour.": "Montants presentes en {currency}, aux taux du jour."
+    "Montants presentes en {currency}, aux taux du jour.": "Montants presentes en {currency}, aux taux du jour.",
+    "Montants convertis en {currency}{date}.": "Montants convertis en {currency}{date}.",
+    ", taux du {date}": ", taux du {date}",
+    "Non converti faute de taux : {list}. Ces paiements ne sont pas comptes.": "Non converti faute de taux : {list}. Ces paiements ne sont pas comptes."
   },
   "validations": {
     "metaTitle": "Validations",
