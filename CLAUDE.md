@@ -143,6 +143,19 @@ everywhere.
   and is worth re-running. **One deliberate exception**, marked in place:
   `email-template.ts` clearing `is_default` on the *other* templates, where zero
   rows is the normal case — the write that sets the flag is checked.
+- ⚠️⚠️ **Never sum `amount` across currencies.** `payments.currency` exists
+  (`default 'TND'`) and was read nowhere: the dashboard summed every amount and
+  labelled the result TND, showing "54 TND" for 53,76 USD, and `/admin/finances`
+  merely *warned* that "les montants sont additionnes tels quels" — telling the
+  reader not to trust the figure instead of making it trustworthy. Adding two
+  currencies needs an exchange rate, and this schema has none; inventing one puts
+  a number on screen that came from nowhere. Every figure is scoped to one
+  currency, which is **named**, and the others are listed beside it, never added
+  (`currencyTotals()`, `financeRevenueStats(..., currency)`). ⚠️
+  `formatAmount(value, null)` renders the amount **bare** — the monthly fallback
+  view has no currency column, and stamping "TND" on it is the same defect in
+  miniature. A number without a unit can be read; a number under a false unit
+  misleads.
 - ⚠️ **No export may be silent about what it leaves out.** Every CSV stops at a
   ceiling (1 000 to 10 000 rows); until Oct 2026 none said so, and a file cut at
   row 1 000 of 3 000 reads as the complete register. `lib/csv.ts` is the single

@@ -84,9 +84,25 @@ export async function AccountHistoryDialog({
   // est donc compte a rebours.
   const rank = (index: number) => total - index;
 
-  const collected = history.payments
-    .filter((row) => (COLLECTED_STATUSES as readonly string[]).includes(row.status))
-    .reduce((acc, row) => acc + Number(row.amount ?? 0), 0);
+  /**
+   * ⚠️ LE TOTAL D'UN COMPTE NE SOMME PAS DEUX DEVISES. Chaque ligne du
+   * tableau affiche deja la sienne ; le total, lui, les additionnait sans le
+   * dire. Il porte desormais sur la devise la plus encaissee du compte, qu'il
+   * nomme — et quand le compte en melange plusieurs, le dire vaut mieux
+   * qu'un nombre qui ne mesure rien.
+   */
+  const collectedRows = history.payments.filter((row) =>
+    (COLLECTED_STATUSES as readonly string[]).includes(row.status),
+  );
+  const perCurrency = new Map<string, number>();
+  for (const row of collectedRows) {
+    const code = (row.currency ?? "TND").toUpperCase();
+    perCurrency.set(code, (perCurrency.get(code) ?? 0) + Number(row.amount ?? 0));
+  }
+  const ranked = [...perCurrency.entries()].sort((a, b) => b[1] - a[1]);
+  const collectedCurrency = ranked[0]?.[0] ?? null;
+  const collected = ranked[0]?.[1] ?? 0;
+  const otherCurrencies = ranked.slice(1).map(([code]) => code);
 
   return (
     <DetailDialog
@@ -141,7 +157,12 @@ export async function AccountHistoryDialog({
         {[
           { label: i18n.t("Souscriptions"), value: i18n.format.formatNumber(total) },
           { label: i18n.t("Paiements"), value: i18n.format.formatNumber(history.payments.length) },
-          { label: i18n.t("Total encaisse"), value: i18n.format.formatAmount(collected) },
+          {
+            label: otherCurrencies.length
+              ? i18n.t("Encaisse en {currency}", { currency: collectedCurrency ?? "" })
+              : i18n.t("Total encaisse"),
+            value: i18n.format.formatAmount(collected, collectedCurrency),
+          },
         ].map((item) => (
           <div key={item.label} className="flex min-w-0 flex-col gap-1">
             <span className="micro-label">{item.label}</span>

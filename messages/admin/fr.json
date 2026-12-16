@@ -2255,7 +2255,9 @@
     "Accorder une offre": "Accorder une offre",
     "Choisissez l'offre et sa duree. Sans date de fin, elle reste active tant qu'elle n'est pas annulee.": "Choisissez l'offre et sa duree. Sans date de fin, elle reste active tant qu'elle n'est pas annulee.",
     "Accorder": "Accorder",
-    "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.": "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse."
+    "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.": "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.",
+    "Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.": "Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.",
+    "Encaisse en {currency}": "Encaisse en {currency}"
   },
   "validations": {
     "metaTitle": "Validations",

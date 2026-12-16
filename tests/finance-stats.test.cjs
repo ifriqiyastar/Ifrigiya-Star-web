@@ -198,17 +198,61 @@ test('les bornes se classent sur l\'horodatage, pas sur la chaine', () => {
   assert.equal(stats.lastPaidAt, later);
 });
 
-test('les devises rencontrees sont remontees, pour que l\'ecran puisse le dire', () => {
-  const single = financeRevenueStats([
-    payment('10.00', 'abonnement', 'reussi', '2026-10-05T10:00:00+00:00'),
-  ], OCTOBER_23);
-  assert.deepEqual(single.currencies, ['TND']);
+// ⚠️ CE QUI FAIT ECHOUER CE BLOC SI LE DEFAUT REVIENT : retirer le filtre
+// `if (… !== currency) continue;` de la boucle — « toutes les mesures
+// portent sur UNE devise » tombe, et les totaux redeviennent la somme de
+// deux unites. Trier `currencies` autrement que par montant — « la devise
+// par defaut est la plus encaissee » tombe. Ignorer `wantedCurrency` — « la
+// devise demandee est respectee » tombe.
+test('toutes les mesures portent sur UNE devise, jamais sur leur somme', () => {
+  // Le defaut d'origine : les montants etaient additionnes tels quels et
+  // l'ecran se bornait a PREVENIR. Un total qui melange des unites ne mesure
+  // rien ; le signaler ne le rend pas lisible.
+  const mixed = [
+    payment('100.00', 'abonnement', 'reussi', '2026-10-05T10:00:00+00:00', 'TND'),
+    payment('40.00', 'scout_day', 'reussi', '2026-10-06T10:00:00+00:00', 'TND'),
+    payment('10.00', 'abonnement', 'reussi', '2026-10-07T10:00:00+00:00', 'usd'),
+  ];
 
-  const mixed = financeRevenueStats([
-    payment('10.00', 'abonnement', 'reussi', '2026-10-05T10:00:00+00:00', 'TND'),
-    payment('10.00', 'scout_day', 'reussi', '2026-10-06T10:00:00+00:00', 'eur'),
-  ], OCTOBER_23);
-  assert.deepEqual(mixed.currencies, ['EUR', 'TND']);
+  const stats = financeRevenueStats(mixed, OCTOBER_23);
+  assert.equal(stats.currency, 'TND', 'la devise par defaut est la plus encaissee');
+  assert.equal(stats.total, 140, 'les 10 USD ne doivent pas entrer dans le total');
+  assert.equal(stats.transactions, 2);
+  // ⚠️ LE TEMOIN : 150 serait la somme des trois lignes, toutes devises
+  // confondues — exactement le nombre que l'ecran affichait.
+  assert.notEqual(stats.total, 150, 'un total toutes devises a ete rendu');
+
+  // Les devises restent toutes listees, pour que le selecteur existe.
+  assert.deepEqual(stats.currencies, ['TND', 'USD'], 'du plus encaisse au moins');
+});
+
+test('la devise demandee est respectee, une inconnue retombe sur la plus encaissee', () => {
+  const mixed = [
+    payment('100.00', 'abonnement', 'reussi', '2026-10-05T10:00:00+00:00', 'TND'),
+    payment('10.00', 'abonnement', 'reussi', '2026-10-07T10:00:00+00:00', 'usd'),
+  ];
+
+  const usd = financeRevenueStats(mixed, OCTOBER_23, null, 'USD');
+  assert.equal(usd.currency, 'USD');
+  assert.equal(usd.total, 10, 'seul l\'encaissement en USD compte');
+
+  // La casse de l'URL ne doit pas decider du resultat.
+  assert.equal(financeRevenueStats(mixed, OCTOBER_23, null, 'usd').currency, 'USD');
+
+  // Une valeur d'URL n'est pas une donnee de confiance : une devise que le
+  // projet n'encaisse pas ne doit pas vider l'ecran.
+  const inconnue = financeRevenueStats(mixed, OCTOBER_23, null, 'JPY');
+  assert.equal(inconnue.currency, 'TND');
+  assert.equal(inconnue.total, 100);
+});
+
+test('sans aucun encaissement, aucune devise n\'est inventee', () => {
+  // Nommer « TND » d'office sur un ecran vide, c'est affirmer une unite que
+  // rien ne porte.
+  const vide = financeRevenueStats([], OCTOBER_23);
+  assert.deepEqual(vide.currencies, []);
+  assert.equal(vide.currency, '');
+  assert.equal(vide.total, 0);
 });
 
 

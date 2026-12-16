@@ -6,7 +6,9 @@ import {
   RevenueCumulative,
   RevenueTypeCard,
 } from "@/components/admin/finances/revenue-charts";
-import { MONTH_PARAM } from "@/components/admin/finances/pieces";
+import { CURRENCY_PARAM, MONTH_PARAM } from "@/components/admin/finances/pieces";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import type { FinanceRevenueStats, MonthOption } from "@/lib/queries/finance-stats";
 
@@ -59,6 +61,10 @@ export async function RevenueStats({
   const i18n = await getAdminI18n();
   const { formatAmount, formatDate, formatMonth, formatNumber } = i18n.format;
   const { lead, abonnement, scoutDay } = cards;
+  // ⚠️ Tous les montants de cet ecran portent sur UNE devise, celle que
+  // `financeRevenueStats()` a retenue. `null` quand il n'y a rien a nommer :
+  // un montant nu se lit, un montant sous une fausse unite trompe.
+  const money = (value: number) => formatAmount(value, lead.currency || null);
 
   if (!lead.months.length) {
     return (
@@ -95,8 +101,48 @@ export async function RevenueStats({
       ? null
       : `${lead.evolution >= 0 ? "+" : "−"}${Math.round(Math.abs(lead.evolution) * 100)} %`;
 
+  /**
+   * Le selecteur de devise, et seulement s'il y a un choix a faire.
+   *
+   * ⚠️ IL REMPLACE UN AVERTISSEMENT. L'ecran disait « plusieurs devises sont
+   * enregistrees : les montants sont additionnes tels quels » — c'est-a-dire
+   * qu'il prevenait que ses propres chiffres ne voulaient rien dire. Ils
+   * portent desormais sur une devise a la fois, et ceci sert a en changer.
+   * Des liens, comme le select de mois juste a cote : l'etat vit dans l'URL
+   * et la page reste serveur.
+   */
+  const currencyPicker =
+    lead.currencies.length > 1 ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="micro-label text-muted-foreground">{i18n.t("Devise")}</span>
+        {lead.currencies.map((code) => {
+          const next = new URLSearchParams();
+          for (const [key, value] of Object.entries(params)) {
+            if (value && key !== CURRENCY_PARAM) next.set(key, value);
+          }
+          next.set(CURRENCY_PARAM, code);
+          return (
+            <Link
+              key={code}
+              href={i18n.path(`${basePath}?${next.toString()}`)}
+              aria-current={code === lead.currency ? "page" : undefined}
+              className={cn(
+                "micro-label inline-flex items-center rounded px-2 py-1 transition-colors",
+                code === lead.currency
+                  ? "bg-muted font-bold text-brand"
+                  : "bg-accent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {code}
+            </Link>
+          );
+        })}
+      </div>
+    ) : null;
+
   return (
     <div className="space-y-3 px-4 py-4 sm:px-5">
+      {currencyPicker}
       {/* ── La carte de tete : un grand nombre, son evolution, sa courbe.
           Son select n'offre pas « tous les mois » : un cumul et une
           projection sont des grandeurs de mois. */}
@@ -132,7 +178,7 @@ export async function RevenueStats({
                 Chiffres proportionnels : `tabular-nums` espace les chiffres
                 d'une grande valeur isolee. */}
             <p className="mt-2 font-heading text-[clamp(1.125rem,5.5vw,1.875rem)] leading-none font-bold tracking-tight">
-              {formatAmount(lead.focusMonth.total)}
+              {money(lead.focusMonth.total)}
             </p>
             <p className="mt-1.5 text-[0.6875rem] text-muted-foreground">
               {evolution
@@ -154,7 +200,7 @@ export async function RevenueStats({
                 {i18n.t("Projection fin de mois")}
               </span>
               <p className="mt-2 font-heading text-[clamp(0.8125rem,3.6vw,1.125rem)] leading-none font-bold tracking-tight">
-                {formatAmount(lead.projection.value)}
+                {money(lead.projection.value)}
               </p>
               <p className="mt-1.5 text-[0.6875rem] text-muted-foreground">
                 {i18n.t("Prorata de {days} j sur {total} j", {
@@ -167,6 +213,7 @@ export async function RevenueStats({
         </div>
 
         <RevenueCumulative
+          currency={lead.currency || null}
           cumulative={lead.cumulative}
           projected={lead.projectedCumulative}
           monthDays={lead.monthDays}
@@ -198,6 +245,7 @@ export async function RevenueStats({
           rythme du type, qui est ce qui les distingue vraiment. */}
       <div className="grid gap-3 sm:grid-cols-2">
         <RevenueTypeCard
+          currency={lead.currency || null}
           type="abonnement"
           {...typeFigures(abonnement, "abonnement")}
           series={abonnement.series}
@@ -206,6 +254,7 @@ export async function RevenueStats({
           control={monthFilter(MONTH_PARAM.abonnement, i18n.t("Mois des abonnements"), abonnement)}
         />
         <RevenueTypeCard
+          currency={lead.currency || null}
           type="scout_day"
           {...typeFigures(scoutDay, "scout_day")}
           series={scoutDay.series}
@@ -229,16 +278,19 @@ export async function RevenueStats({
           <li>
             {i18n.t("Hors repartition, faute de date d'encaissement : {count} paiement(s), {amount}.", {
               count: formatNumber(lead.undatedTransactions),
-              amount: formatAmount(lead.undatedTotal),
+              amount: money(lead.undatedTotal),
             })}
           </li>
         ) : null}
-        {/* Additionner deux devises rend un total qui ne veut rien dire. Tant
-            que le projet n'encaisse qu'en TND la ligne ne parait pas. */}
+        {/* ⚠️ CETTE LIGNE DISAIT « les montants sont additionnes tels
+            quels ». C'etait honnete et inutilisable : elle prevenait que le
+            total ne voulait rien dire, sans le rendre lisible. Les chiffres
+            portent desormais sur une seule devise — le selecteur ci-dessus
+            en change — et il ne reste a dire que ce qui est ecarte. */}
         {lead.currencies.length > 1 ? (
-          <li className="text-warning">
-            {i18n.t("Plusieurs devises sont enregistrees ({list}) : les montants sont additionnes tels quels.", {
-              list: lead.currencies.join(", "),
+          <li>
+            {i18n.t("Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.", {
+              list: lead.currencies.filter((code) => code !== lead.currency).join(", "),
             })}
           </li>
         ) : null}

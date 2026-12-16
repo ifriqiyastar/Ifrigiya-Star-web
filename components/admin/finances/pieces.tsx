@@ -48,6 +48,9 @@ export const FINANCE_METRICS_LIMIT = 5000;
  * a cote de la page qui les lit, pour que `params` et les selects ne puissent
  * pas diverger sur une faute de frappe.
  */
+/** Le parametre d'URL qui porte la devise affichee. */
+export const CURRENCY_PARAM = "devise";
+
 export const MONTH_PARAM = {
   lead: "mois",
   abonnement: "mois-abonnements",
@@ -100,15 +103,24 @@ export async function FinanceMetrics({
     ]);
 
   const payments = allPayments ?? [];
-  const collected = payments
-    .filter((row) => (COLLECTED_STATUSES as readonly string[]).includes(row.status))
-    .reduce((acc, row) => acc + Number(row.amount ?? 0), 0);
-  const pendingAmount = payments
-    .filter((row) => row.status === "en_attente")
-    .reduce((acc, row) => acc + Number(row.amount ?? 0), 0);
-  const refunded = payments
-    .filter((row) => row.status === "rembourse")
-    .reduce((acc, row) => acc + Number(row.amount ?? 0), 0);
+
+  /**
+   * ⚠️⚠️ LES TROIS TUILES NE SOMMENT PLUS AU TRAVERS DES DEVISES. Elles
+   * additionnaient `amount` sans regarder `currency`, et l'ecran se bornait
+   * a PREVENIR que les montants etaient « additionnes tels quels ». Un total
+   * qui melange des USD et des TND ne mesure aucune quantite reelle ; le
+   * signaler ne le rend pas lisible, cela demande seulement au lecteur de ne
+   * pas croire ce qu'on lui montre. Chaque chiffre porte desormais sur la
+   * devise retenue, et l'ecran la nomme.
+   */
+  const requestedCurrency =
+    typeof params[CURRENCY_PARAM] === "string" ? params[CURRENCY_PARAM] : null;
+  const inCurrency = (currency: string) => (row: { currency?: string | null }) =>
+    (row.currency ?? "TND").toUpperCase() === currency;
+  const sumOf = (currency: string, keep: (row: { status: string }) => boolean) =>
+    payments
+      .filter((row) => keep(row) && inCurrency(currency)(row))
+      .reduce((acc, row) => acc + Number(row.amount ?? 0), 0);
 
   // Revenus recalcules cote application depuis `paid_at` : c'est ce que
   // l'intitule du panneau annonce, et c'est ce qui permet de decomposer par
@@ -126,7 +138,7 @@ export async function FinanceMetrics({
     const key = parseMonth(selected, now) ? selected! : "";
     const cached = cache.get(key);
     if (cached) return cached;
-    const computed = financeRevenueStats(payments, now, key || null);
+    const computed = financeRevenueStats(payments, now, key || null, requestedCurrency);
     cache.set(key, computed);
     return computed;
   };
@@ -136,6 +148,18 @@ export async function FinanceMetrics({
     abonnement: statsFor(params[MONTH_PARAM.abonnement]),
     scoutDay: statsFor(params[MONTH_PARAM.scoutDay]),
   };
+
+  // La devise retenue est celle que la carte de tete a resolue : une seule
+  // resolution pour tout l'ecran, sinon les tuiles et le panneau pourraient
+  // parler de deux devises differentes cote a cote.
+  const currency = cards.lead.currency;
+  const money = (value: number) =>
+    i18n.format.formatAmount(value, currency || null);
+  const collected = sumOf(currency, (row) =>
+    (COLLECTED_STATUSES as readonly string[]).includes(row.status),
+  );
+  const pendingAmount = sumOf(currency, (row) => row.status === "en_attente");
+  const refunded = sumOf(currency, (row) => row.status === "rembourse");
   const truncated = (paymentsCount ?? 0) > payments.length;
 
   return (
@@ -143,19 +167,19 @@ export async function FinanceMetrics({
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           label={i18n.t("Encaisse")}
-          value={i18n.format.formatAmount(collected)}
+          value={money(collected)}
           hint={i18n.t("Paiements « reussi » et « active manuellement »")}
           icon={WalletIcon}
         />
         <StatCard
           label={i18n.t("En attente")}
-          value={i18n.format.formatAmount(pendingAmount)}
+          value={money(pendingAmount)}
           hint={i18n.t("A confirmer ou a activer manuellement")}
           icon={ReceiptTextIcon}
         />
         <StatCard
           label={i18n.t("Rembourse")}
-          value={i18n.format.formatAmount(refunded)}
+          value={money(refunded)}
           icon={Undo2Icon}
           deltaTone="warning"
         />

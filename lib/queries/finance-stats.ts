@@ -150,11 +150,22 @@ export type FinanceRevenueStats = {
   undatedTotal: number;
   undatedTransactions: number;
   /**
-   * Les devises rencontrees. Plus d'une signifie que les sommes additionnent
-   * des unites differentes — l'ecran le dit plutot que de rendre un total
-   * faux en silence.
+   * Toutes les devises encaissees, du plus gros montant au plus petit.
+   *
+   * ⚠️ ELLES NE SONT PLUS ADDITIONNEES. L'ecran se contentait auparavant de
+   * PREVENIR (« plusieurs devises sont enregistrees : les montants sont
+   * additionnes tels quels ») — honnete, mais un total qui melange des
+   * unites ne mesure rien, et le dire ne le rend pas lisible. Chaque chiffre
+   * de cet ecran porte desormais sur UNE devise, nommee, et cette liste sert
+   * a en changer.
    */
   currencies: string[];
+  /**
+   * La devise sur laquelle porte **tout** le reste de cet objet. Chaine vide
+   * quand aucun encaissement n'a ete lu : il n'y a alors aucune unite a
+   * nommer, et en inventer une serait repeter le defaut corrige.
+   */
+  currency: string;
   /** La serie des colonnes, au pas que les donnees permettent. */
   series: RevenueSeries;
   /**
@@ -252,6 +263,8 @@ export function financeRevenueStats(
   rows: FinancePaymentRow[] | null | undefined,
   now: Date,
   selected?: string | null,
+  /** La devise demandee. A defaut, celle qui a le plus encaisse. */
+  wantedCurrency?: string | null,
 ): FinanceRevenueStats {
   const chosen = parseMonth(selected, now);
   const scope: FinanceScope = chosen ? "mois" : "tous";
@@ -267,7 +280,27 @@ export function financeRevenueStats(
   ]);
   const focusMonth: MonthRevenue = { from: focusKey, total: 0, transactions: 0 };
   const previousMonth: MonthRevenue = { from: previousKey, total: 0, transactions: 0 };
-  const currencies = new Set<string>();
+  /**
+   * ⚠️⚠️ UN PASSAGE PREALABLE POUR CHOISIR LA DEVISE, puis un seul calcul.
+   * Toutes les mesures qui suivent — totaux, moyennes, projection, series,
+   * cumul — portent sur une seule unite. Les melanger produisait un nombre
+   * qui ne mesure aucune quantite reelle ; l'ecran le signalait au lieu de
+   * le corriger, ce qui revient a demander au lecteur de ne pas croire ce
+   * qu'on lui montre.
+   */
+  const perCurrency = new Map<string, number>();
+  for (const row of rows ?? []) {
+    if (!isCollected(row.status)) continue;
+    const amount = Number(row.amount ?? 0);
+    if (Number.isNaN(amount)) continue;
+    const code = (row.currency ?? "TND").toUpperCase();
+    perCurrency.set(code, (perCurrency.get(code) ?? 0) + amount);
+  }
+  const currencies = [...perCurrency.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([code]) => code);
+  const wanted = (wantedCurrency ?? "").toUpperCase();
+  const currency = currencies.includes(wanted) ? wanted : (currencies[0] ?? "");
   /** Un pas par jour du mois en vedette, et un par mois sur tout l'historique. */
   const byDay = new Map<string, { abonnement: number; scoutDay: number }>();
   const byMonth = new Map<string, { abonnement: number; scoutDay: number }>();
@@ -285,7 +318,9 @@ export function financeRevenueStats(
     if (!isCollected(row.status)) continue;
     const amount = Number(row.amount ?? 0);
     if (Number.isNaN(amount)) continue;
-    currencies.add((row.currency ?? "TND").toUpperCase());
+    // Tout ce qui n'est pas dans la devise retenue est ecarte, ici et une
+    // seule fois : aucune mesure en aval n'a donc a y penser.
+    if ((row.currency ?? "TND").toUpperCase() !== currency) continue;
 
     if (!row.paid_at) {
       undatedTotal += amount;
@@ -438,6 +473,7 @@ export function financeRevenueStats(
     lastPaidAt,
     undatedTotal,
     undatedTransactions,
-    currencies: [...currencies].sort(),
+    currencies,
+    currency,
   };
 }

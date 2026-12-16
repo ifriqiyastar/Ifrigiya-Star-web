@@ -2255,7 +2255,9 @@
     "Accorder une offre": "Grant an offer",
     "Choisissez l'offre et sa duree. Sans date de fin, elle reste active tant qu'elle n'est pas annulee.": "Choose the offer and how long it lasts. With no end date it stays active until it is cancelled.",
     "Accorder": "Grant",
-    "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.": "The current offer, if any, is cancelled and replaced. No payment is recorded: revenue stays what the platform actually collected."
+    "L'offre en cours, s'il y en a une, est annulee et remplacee. Aucun paiement n'est enregistre : les revenus restent ce que la plateforme a encaisse.": "The current offer, if any, is cancelled and replaced. No payment is recorded: revenue stays what the platform actually collected.",
+    "Les montants portent sur une seule devise. Les autres ({list}) ne sont pas additionnees : il n'existe pas de taux de change ici.": "Amounts are shown for a single currency. The others ({list}) are not added in: there is no exchange rate here.",
+    "Encaisse en {currency}": "Collected in {currency}"
   },
   "validations": {
     "metaTitle": "Validations",

@@ -74,12 +74,20 @@ export async function RevenueCumulative({
   projected,
   monthDays,
   isCurrentMonth,
+  /**
+   * ⚠️ LA DEVISE EST FOURNIE, PAS SUPPOSEE. `formatAmount` retombe sinon sur
+   * le TND, et ce graphique a deja trace des USD sous cette etiquette. `null`
+   * quand il n'y a aucune devise a nommer : un montant nu se lit, un montant
+   * sous une fausse unite trompe.
+   */
+  currency,
 }: {
   cumulative: CumulativePoint[];
   projected: CumulativePoint[];
   monthDays: number;
   /** Un mois clos n'a rien a prolonger : ni le titre, ni le dernier point. */
   isCurrentMonth: boolean;
+  currency: string | null;
 }) {
   const i18n = await getAdminI18n();
   const { formatAmount, formatNumber } = i18n.format;
@@ -144,7 +152,7 @@ export async function RevenueCumulative({
           pousser la carte au-dela de sa largeur. */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
         <div className="flex h-24 flex-col justify-between text-right text-[0.625rem] leading-none text-muted-foreground tabular-nums sm:h-28">
-          <span>{formatAmount(max)}</span>
+          <span>{formatAmount(max, currency)}</span>
           <span>{formatNumber(0)}</span>
         </div>
 
@@ -250,7 +258,7 @@ export async function RevenueCumulative({
           <span className="text-muted-foreground">
             {isCurrentMonth ? i18n.t("Aujourd'hui") : i18n.t("Total du mois")}
           </span>
-          <span className="font-semibold tabular-nums">{formatAmount(current.value)}</span>
+          <span className="font-semibold tabular-nums">{formatAmount(current.value, currency)}</span>
         </li>
         {end ? (
           <li className="flex items-center gap-1.5">
@@ -261,7 +269,7 @@ export async function RevenueCumulative({
             <span className="text-muted-foreground">
               {i18n.t("Fin du mois, au rythme constate")}
             </span>
-            <span className="font-semibold tabular-nums">{formatAmount(end.value)}</span>
+            <span className="font-semibold tabular-nums">{formatAmount(end.value, currency)}</span>
           </li>
         ) : null}
       </ul>
@@ -355,6 +363,13 @@ export async function RevenueTypeCard({
   scale,
   scoped,
   control,
+  /**
+   * ⚠️ LA DEVISE EST FOURNIE, PAS SUPPOSEE. `formatAmount` retombe sinon sur
+   * le TND, et ce graphique a deja trace des USD sous cette etiquette. `null`
+   * quand il n'y a aucune devise a nommer : un montant nu se lit, un montant
+   * sous une fausse unite trompe.
+   */
+  currency,
 }: {
   type: FinanceType;
   total: number;
@@ -367,6 +382,7 @@ export async function RevenueTypeCard({
   scoped: boolean;
   /** Le select de mois de la carte. */
   control?: React.ReactNode;
+  currency: string | null;
 }) {
   const i18n = await getAdminI18n();
   const { formatAmount, formatNumber } = i18n.format;
@@ -406,7 +422,7 @@ export async function RevenueTypeCard({
       {/* Chiffres proportionnels, pas tabulaires : a cette taille, `tabular`
           espace les chiffres d'une valeur isolee. */}
       <p className="font-heading text-2xl leading-none font-bold tracking-tight">
-        {formatAmount(total)}
+        {formatAmount(total, currency)}
       </p>
 
       {control ? <div className="flex">{control}</div> : null}
@@ -438,7 +454,7 @@ export async function RevenueTypeCard({
       <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
         {i18n.t("{count} transaction(s) · panier moyen {amount}", {
           count: formatNumber(transactions),
-          amount: average === null ? "—" : formatAmount(average),
+          amount: average === null ? "—" : formatAmount(average, currency),
         })}
       </p>
     </article>
