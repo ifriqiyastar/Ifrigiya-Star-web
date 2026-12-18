@@ -2208,6 +2208,7 @@
     "Aucune ligne modifiee : le journal de la campagne n'a pas ete mis a jour.": "Aucune ligne modifiee : le journal de la campagne n'a pas ete mis a jour.",
     "Aucune ligne modifiee : le retrait n'a pas ete applique.": "Aucune ligne modifiee : le retrait n'a pas ete applique.",
     "Export limite aux {limite} premieres lignes sur {total}. Affinez les filtres de l'ecran pour obtenir le reste.": "Export limite aux {limite} premieres lignes sur {total}. Affinez les filtres de l'ecran pour obtenir le reste.",
+    "Export limite aux {limite} rapports les plus recents sur {total}. Cet ecran n'a pas de filtre : les plus anciens ne sont pas dans ce fichier.": "Export limite aux {limite} rapports les plus recents sur {total}. Cet ecran n'a pas de filtre : les plus anciens ne sont pas dans ce fichier.",
     "Saisissez les observations terrain, notez les six axes du joueur et pilotez la publication des rapports depuis un espace unique.": "Saisissez les observations terrain, notez les six axes du joueur et pilotez la publication des rapports depuis un espace unique.",
     "Ce qui a ete signale, sans quitter la file. Les gestes de decision restent dans le dossier.": "Ce qui a ete signale, sans quitter la file. Les gestes de decision restent dans le dossier.",
     "Historique": "Historique",

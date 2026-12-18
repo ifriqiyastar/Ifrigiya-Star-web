@@ -38,8 +38,13 @@ import {
 import { requirePermission } from "@/lib/auth";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import { PAYMENT_METHOD, PAYMENT_STATUS, PAYMENT_TYPE } from "@/lib/labels";
-import { NO_PROFILE, displayName, fetchProfilesByIds, searchProfileIds } from "@/lib/queries/profiles";
-import { orLikeTerm } from "@/lib/queries/search-term";
+import {
+  applyPaymentFilters,
+  paymentExportQuery,
+  paymentFilterClauses,
+  paymentFilters,
+} from "@/lib/queries/payments";
+import { displayName, fetchProfilesByIds } from "@/lib/queries/profiles";
 import {
   fetchScoutDaysByRegistration,
   fetchUnsettledScoutDayRegistrations,
@@ -71,6 +76,7 @@ export default async function PaiementsPage({
     "mois-scout-days": str(resolved["mois-scout-days"]),
   };
   const path = i18n.path(financePath("paiements"));
+  const exportQuery = paymentExportQuery(paymentFilters((key) => str(resolved[key])));
 
   return (
     <>
@@ -80,9 +86,16 @@ export default async function PaiementsPage({
         description={i18n.t("Suivi des encaissements, des souscriptions et du catalogue d'offres. Les tarifs, commissions et regles de remboursement ne sont pas arretes par le cahier des charges : cet ecran suit ce qui est enregistre, il ne facture pas.")}
         actions={
           // L'export porte sur les paiements : il reste sur l'ecran des
-          // paiements plutot que sur les trois.
+          // paiements plutot que sur les trois. ⚠️ ET IL EMPORTE LES FILTRES
+          // DU RELEVE — statut, objet, moyen, recherche. Le lien etait nu : on
+          // filtrait un statut, on exportait la table entiere, et le fichier
+          // se lisait comme le resultat affiche. La pagination et les mois des
+          // cartes de revenus, eux, ne le suivent pas : un export n'a pas de
+          // page, et ces mois ne filtrent pas cette liste.
           <Link
-            href={i18n.path("/admin/finances/export")}
+            href={i18n.path(
+              `/admin/finances/export${exportQuery.size ? `?${exportQuery}` : ""}`,
+            )}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
           >
             <DownloadIcon />
@@ -118,14 +131,13 @@ async function PaymentsQueue({
   // ⚠️ LA RECHERCHE EST DANS LA REQUETE. Elle passait sur la page deja
   // paginee : un nom present a la 200e ligne n'etait jamais trouve, et `count`
   // l'ignorait, donc le pied du tableau annoncait un total que la liste ne
-  // montrait pas. Le nom et l'e-mail vivent dans `profiles`, lu separement
-  // (aucun embed imbrique vers `profiles` : deux cles etrangeres rendent
-  // l'embed ambigu) — d'ou cette lecture prealable, qui ramene les comptes
-  // correspondants et transforme la recherche en `profile_id in (…)`. Elle ne
-  // coute un aller-retour QUE lorsqu'un terme est tape.
-  const matchedProfiles = params.q ? await searchProfileIds(params.q) : null;
+  // montrait pas. ⚠️ ET LES MEMES CLAUSES SERVENT A L'EXPORT : elles vivent
+  // dans `lib/queries/payments.ts` pour que le fichier telecharge ne puisse
+  // pas montrer autre chose que l'ecran depuis lequel on le demande. La
+  // resolution ne coute un aller-retour QUE lorsqu'un terme est tape.
+  const clauses = await paymentFilterClauses(params);
 
-  let query = supabase
+  const query = supabase
     .from("payments")
     .select(
       "id, profile_id, payment_type, subscription_id, scout_day_registration_id, amount, currency, method, status, provider_reference, manually_activated_at, paid_at, created_at",
@@ -134,22 +146,7 @@ async function PaymentsQueue({
     .order("created_at", { ascending: false })
     .range((page - 1) * FINANCE_PAGE_SIZE, page * FINANCE_PAGE_SIZE - 1);
 
-  if (params.statut) query = query.eq("status", params.statut);
-  if (params.type) query = query.eq("payment_type", params.type);
-  if (params.moyen) query = query.eq("method", params.moyen);
-  if (matchedProfiles) {
-    // La reference du prestataire reste cherchee a cote du nom : le jour ou
-    // une passerelle en ecrira, une reference collee dans le champ trouvera
-    // son paiement. Les deux conditions partent dans le meme `or=(...)`.
-    query = query.or(
-      [
-        `provider_reference.ilike.${orLikeTerm(params.q!)}`,
-        `profile_id.in.(${(matchedProfiles.length ? matchedProfiles : [NO_PROFILE]).join(",")})`,
-      ].join(","),
-    );
-  }
-
-  const { data, error, count } = await query;
+  const { data, error, count } = await applyPaymentFilters(query, clauses);
   const rows = data ?? [];
   // ⚠️ EN PARALLELE, pas a la suite : les deux lectures ne dependent pas l'une
   // de l'autre, et une vague de plus se paie sur chaque affichage de l'ecran.

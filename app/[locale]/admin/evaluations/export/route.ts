@@ -115,10 +115,15 @@ export async function GET() {
           csvCell(row.created_at),
         ];
       }),
+      // ⚠️ PAS LA PHRASE DES AUTRES EXPORTS. Les six autres renvoient le
+      // lecteur aux filtres de l'ecran pour obtenir ce que le plafond laisse
+      // dehors ; l'ecran des evaluations n'en a aucun, et ce conseil-la ne
+      // pouvait donc pas etre suivi. Celle-ci dit ce qui est dans le fichier
+      // — les plus recents — et pourquoi il n'y a rien a affiner.
       notice:
         total > rows.length
           ? i18n.t(
-              "Export limite aux {limite} premieres lignes sur {total}. Affinez les filtres de l'ecran pour obtenir le reste.",
+              "Export limite aux {limite} rapports les plus recents sur {total}. Cet ecran n'a pas de filtre : les plus anciens ne sont pas dans ce fichier.",
               { limite: i18n.format.formatNumber(rows.length), total: i18n.format.formatNumber(total) },
             )
           : null,
