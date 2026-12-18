@@ -3,17 +3,28 @@
 import { useState, type FormEvent } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
+import { Captcha, useCaptcha } from "@/components/captcha";
 import { useI18n } from "@/lib/i18n/client";
 import { sendContactEmail } from "@/lib/actions/contact";
 
 const fieldClass = "mt-2 w-full rounded-xl border border-(--site-line-strong) bg-black px-4 py-3.5 text-base text-white placeholder:text-white/35 transition-colors focus:border-(--site-accent) focus:outline-none focus:ring-1 focus:ring-(--site-accent)";
 
-export function ContactForm() {
-  const { dict } = useI18n();
+/**
+ * Le formulaire public. Trois gardes le protegent, et aucune n'est visible
+ * pour un visiteur ordinaire : un champ piege que seuls les robots
+ * remplissent, un plafond par adresse cote serveur, et — le jour ou
+ * `TURNSTILE_SECRET_KEY` sera posee dans l'environnement de cette
+ * application — un defi Cloudflare. `captcha` vient du serveur, qui seul sait
+ * si la verification est possible : afficher le widget sans pouvoir echanger
+ * le jeton contre la cle secrete ne ralentirait que les humains.
+ */
+export function ContactForm({ captcha = false }: { captcha?: boolean }) {
+  const { dict, locale } = useI18n();
   const t = dict.contactPage;
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
+  const challenge = useCaptcha();
 
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,15 +40,36 @@ export function ContactForm() {
       return;
     }
 
+    if (captcha && challenge.enabled && !challenge.token) {
+      setError(t.captcha);
+      return;
+    }
+
     setError("");
     setSent(false);
     setPending(true);
+    if (challenge.token) data.set("captcha", challenge.token);
     const result = await sendContactEmail(data);
     setPending(false);
+    // ⚠️ Un jeton ne sert qu'une fois : il se renouvelle apres CHAQUE envoi,
+    // refus compris, sans quoi la seconde tentative echouerait toujours.
+    challenge.reset();
 
     if (result.ok) {
       setSent(true);
       form.reset();
+      return;
+    }
+    if (result.reason === "invalid") {
+      setError(t.invalid);
+      return;
+    }
+    if (result.reason === "too_many") {
+      setError(t.tooMany);
+      return;
+    }
+    if (result.reason === "captcha") {
+      setError(t.captcha);
       return;
     }
 
@@ -54,7 +86,7 @@ export function ContactForm() {
       onSubmit={submitEmail}
       onChange={() => { setError(""); setSent(false); }}
       aria-labelledby="contact-form-title"
-      className="rounded-3xl border border-(--site-line-strong) bg-(--site-card) p-5 sm:p-8"
+      className="relative rounded-3xl border border-(--site-line-strong) bg-(--site-card) p-5 sm:p-8"
     >
       <div className="mb-7">
         <h2 id="contact-form-title" className="font-heading text-2xl font-extrabold">{t.formTitle}</h2>
@@ -85,6 +117,30 @@ export function ContactForm() {
           <span className="mt-2 block text-xs font-normal text-(--site-muted)">{t.messageLimit}</span>
         </label>
       </div>
+
+      {/* ⚠️ LE PIEGE A ROBOTS. Cache a l'oeil ET au lecteur d'ecran
+          (`aria-hidden`, `tabIndex={-1}`), jamais rempli par un humain ;
+          l'action repond « envoye » quand il l'est, sans rien envoyer. */}
+      <div aria-hidden className="absolute left-[-9999px] h-0 w-0 overflow-hidden">
+        <label htmlFor="contact-societe">Societe</label>
+        <input id="contact-societe" name="societe" tabIndex={-1} autoComplete="off" />
+      </div>
+
+      {captcha && challenge.enabled ? (
+        <div className="mt-6">
+          <Captcha
+            key={challenge.nonce}
+            state={challenge}
+            language={locale}
+            labels={{
+              label: t.captchaLabel,
+              loading: t.captchaLoading,
+              failed: t.captchaFailed,
+              retry: t.captchaRetry,
+            }}
+          />
+        </div>
+      ) : null}
 
       {error && <p role="alert" className="mt-5 text-sm text-red-300">{error}</p>}
 

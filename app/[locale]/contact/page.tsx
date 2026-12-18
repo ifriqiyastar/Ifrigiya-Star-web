@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeftIcon, ArrowUpRightIcon, MailIcon } from "lucide-react";
 
 import { ContactForm } from "@/components/site/contact-form";
+import { TURNSTILE_ENFORCED } from "@/lib/turnstile";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteNav } from "@/components/site/site-nav";
 import { getDictionary, getLocale } from "@/lib/i18n/dictionaries";
@@ -76,7 +77,7 @@ export default async function ContactPage() {
                 </Link>
               </div>
             </div>
-            <ContactForm />
+            <ContactForm captcha={TURNSTILE_ENFORCED} />
           </div>
         </div>
       </main>

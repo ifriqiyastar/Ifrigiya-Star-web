@@ -328,7 +328,14 @@
     "sending": "Envoi en cours…",
     "sent": "Votre message a bien été envoyé. Notre équipe vous répond au plus vite.",
     "sendError": "Une erreur est survenue lors de l'envoi. Réessayez, ou écrivez-nous directement à ifriqiya.star@gmail.com.",
-    "noscript": "Activez JavaScript pour envoyer votre message, ou écrivez directement à ifriqiya.star@gmail.com."
+    "noscript": "Activez JavaScript pour envoyer votre message, ou écrivez directement à ifriqiya.star@gmail.com.",
+    "invalid": "Vérifiez votre adresse e-mail et la longueur de votre message.",
+    "tooMany": "Trop de messages envoyés depuis cet appareil. Réessayez dans quelques minutes, ou écrivez-nous directement à ifriqiya.star@gmail.com.",
+    "captcha": "Merci de confirmer que vous n’êtes pas un robot avant d’envoyer.",
+    "captchaLabel": "Confirmez que vous n’êtes pas un robot",
+    "captchaLoading": "Chargement de la vérification…",
+    "captchaFailed": "La vérification n’a pas pu se charger.",
+    "captchaRetry": "Réessayer"
   },
   "privacyPage": {
     "metaTitle": "Politique de confidentialité",
