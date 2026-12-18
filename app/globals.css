@@ -334,6 +334,28 @@
   outline-offset: 2px;
 }
 
+/* ⚠️ SAUF DANS UN CHAMP DE SAISIE (retour client, dec. 2026 : « ce liseré
+   vert au clic n'est pas bon »).
+
+   Un champ de texte matche `:focus-visible` MEME quand on le clique a la
+   souris — les navigateurs considerent qu'un clic dans un champ sera suivi
+   du clavier — alors qu'un bouton, un lien ou un widget ne le matchent qu'au
+   clavier. Le liseré de 2 px, pense pour signaler un deplacement au clavier,
+   s'allumait donc a chaque fois qu'on posait simplement le curseur dans un
+   champ. Il n'y a pas de CSS qui distingue le clic du clavier sur un champ :
+   c'est le liseré qui part, pour les deux.
+
+   ⚠️ Les cases a cocher, les boutons radio et le reste gardent le liseré :
+   eux ne l'allument qu'au clavier, et c'est la seule chose qui dit ou on est
+   arrive en tabulant. Les champs, eux, gardent l'indication discrete de leur
+   composant (`focus-visible:border-ring/60`, components/ui/input.tsx) — une
+   bordure qui change, pas un halo. Les retirer toutes les deux laisserait une
+   navigation au clavier sans aucun repere. */
+.admin-content :is(textarea, [contenteditable]):focus-visible,
+.admin-content input:not([type="checkbox"], [type="radio"], [type="file"]):focus-visible {
+  outline: none;
+}
+
 /* Zone d'ecriture de l'editeur de blog (`components/admin/blog/post-editor.tsx`).
    Memes regles typographiques que `.site-prose` du site public, mais sur les
    tokens du theme admin (`--foreground`, `--border`…) plutot que `--site-*` :
