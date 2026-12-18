@@ -645,7 +645,9 @@
     "titleAccent": "Une passion.",
     "portraitAlt": "Portrait illustratif de {name}, personnage fictif",
     "quoteOpen": "« ",
-    "quoteClose": " »"
+    "quoteClose": " »",
+    "disclaimer": "Scénarios illustratifs : ces personnages, leurs portraits et leurs récits sont fictifs.",
+    "fictionTag": "Personnage fictif"
   },
   "scoutVideos": {
     "previewsAria": "Trois aperçus vidéo des Scout Days",

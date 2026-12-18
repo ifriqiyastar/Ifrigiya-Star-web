@@ -16,7 +16,7 @@ tweak never repaints an admin screen. Its copy (services, mission, vision, the
 five values, the slogan) is taken verbatim from the charte's "Marque" plate, and
 its phone mockups are real screenshots of the mobile app in
 `public/app/<langue>/`.
-It carries **no audience figures and no testimonials** — inventing either on a
+It carries **no audience figures and no real-member testimonials** — inventing either on a
 public page manufactures evidence.
 
 ## The footer and its two social accounts
@@ -106,6 +106,16 @@ moves — and the cards stay frozen. Measured: with `hidden` they were flat at
 every scroll position.
 
 ## The testimonials are a sticky card stack
+
+⚠️ **And the page says they are fictional, in plain words** (Dec 2026). The
+only trace of it used to be the portraits' `alt` text — invisible to anyone
+looking at the screen, so three names, three faces and three quotes read as
+three member reviews, which is manufactured evidence. A line under the heading
+(`testimonials.disclaimer`) and a tag on every card
+(`testimonials.fictionTag`) now carry it; the tag sits next to the name
+because a stuck card is read on its own. Remove either mention and the
+characters and their generated portraits must go too — or be replaced by real
+testimonials gathered with their subjects' consent.
 
 The testimonials are a **sticky card stack** (block 4c, Oct 2026 — a 3D
 scroll entrance was tried first and rejected by the client): each card sticks

@@ -12,6 +12,20 @@ import { getDictionary } from "@/lib/i18n/dictionaries";
  * fictifs. Les textes vivent dans `messages/*.json` ; seules les images
  * restent ici, puisqu'elles ne se traduisent pas et que l'ordre des deux
  * listes doit rester le meme.
+ *
+ * ⚠️⚠️ ET LA PAGE LE DIT, EN TOUTES LETTRES. Le seul endroit qui l'avouait
+ * etait le texte de remplacement des portraits — invisible pour qui voit
+ * l'ecran. Trois noms, trois visages et trois citations se lisaient donc
+ * comme trois avis de membres reels, c'est-a-dire comme une preuve
+ * fabriquee : exactement ce que le reste du depot s'interdit (« tout chiffre
+ * a l'ecran vient d'une requete »). Un scenario illustratif est un procede
+ * de communication legitime ; le faire passer pour un temoignage ne l'est
+ * pas. D'ou la mention sous le titre **et** l'etiquette portee par chaque
+ * carte, une carte pouvant etre lue seule dans la pile.
+ *
+ * Le jour ou de vrais temoignages, recueillis avec le consentement des
+ * interesses, prendront leur place, ces deux mentions partiront avec les
+ * portraits generes.
  */
 const TESTIMONIAL_IMAGES = [
   "/images/testimonial-yassine.webp",
@@ -43,6 +57,11 @@ export async function TestimonialsSection() {
               <br />
               {t.titleLine2} <span className="text-(--site-accent)">{t.titleAccent}</span>
             </h2>
+            {/* Sous le titre, dans le meme bloc de lecture : la mention doit
+                etre vue avant les cartes, pas apres. */}
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-(--site-muted)">
+              {t.disclaimer}
+            </p>
           </div>
         </Reveal>
 
@@ -88,7 +107,15 @@ export async function TestimonialsSection() {
                     </blockquote>
                   </div>
                   <figcaption className="mx-5 border-t border-(--site-line-strong) pt-4 pb-5 sm:mx-6 sm:pt-5 sm:pb-6 lg:mx-7 lg:pb-7">
-                    <p className="font-heading text-base font-extrabold">{testimonial.name}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-heading text-base font-extrabold">{testimonial.name}</p>
+                      {/* A cote du nom, et non en bas de section : une carte
+                          collee se lit seule, et c'est la qu'un nom pourrait
+                          passer pour celui d'un membre. */}
+                      <span className="rounded-full border border-(--site-line-strong) px-2 py-0.5 text-[0.625rem] font-semibold tracking-wide text-(--site-muted) uppercase">
+                        {t.fictionTag}
+                      </span>
+                    </div>
                     <p className="mt-1 text-xs text-(--site-muted)">{testimonial.role}</p>
                   </figcaption>
                   {/* Voile qui s'epaissit a mesure que la carte suivante la

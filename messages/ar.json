@@ -645,7 +645,9 @@
     "titleAccent": "شغف واحد.",
     "portraitAlt": "صورة توضيحية لـ{name}، شخصية متخيَّلة",
     "quoteOpen": "«",
-    "quoteClose": "»"
+    "quoteClose": "»",
+    "disclaimer": "سيناريوهات توضيحية: هذه الشخصيات وصورها وقصصها خيالية.",
+    "fictionTag": "شخصية خيالية"
   },
   "scoutVideos": {
     "previewsAria": "ثلاثة مقتطفات فيديو من أيام الاكتشاف",

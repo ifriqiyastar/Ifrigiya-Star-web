@@ -645,7 +645,9 @@
     "titleAccent": "One passion.",
     "portraitAlt": "Illustrative portrait of {name}, a fictional character",
     "quoteOpen": "“",
-    "quoteClose": "”"
+    "quoteClose": "”",
+    "disclaimer": "Illustrative scenarios: these characters, their portraits and their stories are fictional.",
+    "fictionTag": "Fictional character"
   },
   "scoutVideos": {
     "previewsAria": "Three video previews of the Scout Days",

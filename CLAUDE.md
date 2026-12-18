@@ -27,9 +27,16 @@ The landing page follows the client's **charte graphique** (Wii Studio, August
 2026) and only it — four colors (`#000000`, `#aff70f`, `#CCCCCC`, `#FFFFFF`),
 Nunito Sans headings, Poppins body — with its palette scoped to `.site-shell`
 in `app/globals.css` so a marketing tweak never repaints an admin screen.
-It carries **no audience figures and no testimonials** — inventing either on a
-public page manufactures evidence. The same rule governs the back-office: every
-number on screen comes from a query. See
+It carries **no audience figures and no real-member testimonials** — inventing
+either on a public page manufactures evidence. The same rule governs the
+back-office: every number on screen comes from a query. ⚠️ The « Temoignages »
+section is made of **illustrative scenarios**, and the page says so in plain
+words — a line under the heading and a tag on every card
+(`testimonials.disclaimer` / `testimonials.fictionTag`). Until Dec 2026 the
+only trace was the portraits' `alt` text, invisible to anyone looking at the
+screen: three names, three faces and three quotes read as three member
+reviews. If those two mentions ever come off, the fictional characters and
+their generated portraits come off with them. See
 [`public-site.md`](docs/ai-reference/public-site.md).
 
 Next.js 16 App Router · React 19 · Tailwind v4 · shadcn/ui (`base-sera` style,
