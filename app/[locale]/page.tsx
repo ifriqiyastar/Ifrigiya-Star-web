@@ -19,6 +19,7 @@ import {
   PLACEHOLDER_PARTNER_LOGOS,
 } from "@/components/site/partner-logos";
 import { IconFeed, IconCalendar, IconMessage } from "@/components/site/feature-icons";
+import { OrganizationJsonLd } from "@/components/site/json-ld";
 import { Reveal } from "@/components/site/reveal";
 import { appScreens, type AppScreen } from "@/lib/app-screens";
 import { getDictionary, getLocale } from "@/lib/i18n/dictionaries";
@@ -106,6 +107,11 @@ export default async function LandingPage() {
       <noscript>
         <style>{".site-reveal{opacity:1;transform:none}.site-showcase-panel{translate:none}.site-showcase-lift{opacity:1}.site-gauge-arc{stroke-dashoffset:var(--gauge-to)}"}</style>
       </noscript>
+
+      {/* Donnees structurees : qui publie ce site, et ou le retrouver. Rien
+          qui ne soit deja vrai et visible plus bas — voir l'en-tete de
+          `components/site/json-ld.tsx`. */}
+      <OrganizationJsonLd description={dict.hero.lead} />
 
       <SiteNav />
 

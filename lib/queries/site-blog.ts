@@ -163,3 +163,36 @@ export async function getPublishedBlogPostBySlug(slug: string): Promise<PublicBl
     .maybeSingle();
   return data ?? null;
 }
+
+/**
+ * Toutes les adresses d'articles publies, pour le plan de site.
+ *
+ * ⚠️ TOLERANTE : un projet sans la migration `202609210001_blog` repond
+ * `42P01`, et le plan de site doit alors lister les pages fixes plutot que
+ * de rendre une erreur — un `sitemap.xml` casse vaut moins qu'un plan de
+ * site incomplet, et Google retient le dernier qu'il a su lire.
+ *
+ * Plafond explicite : au-dela de mille articles il faudrait un index de
+ * plans de site, ce que ce blog est loin de demander.
+ */
+export async function listPublishedBlogUrls(): Promise<
+  { slug: string; publishedAt: string | null }[]
+> {
+  const supabase = await createClient();
+  // ⚠️ LE MEME FILTRE DE VISIBILITE QUE LES DEUX AUTRES LECTURES
+  // (`PUBLIC_STATUS_FILTER`) : publie, ou programme dont l'heure est passee.
+  // Un plan de site qui n'annoncerait que `status = publie` omettrait les
+  // articles programmes deja en ligne — ceux-la memes qu'il faut faire
+  // decouvrir.
+  const { data, error } = await supabase
+    .from("blog_posts")
+    .select("slug, published_at")
+    .or(PUBLIC_STATUS_FILTER())
+    .order("published_at", { ascending: false })
+    .limit(1000);
+  if (error) return [];
+  return (data ?? []).map((row) => ({
+    slug: row.slug as string,
+    publishedAt: (row.published_at as string | null) ?? null,
+  }));
+}

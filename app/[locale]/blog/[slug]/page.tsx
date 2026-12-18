@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { ArrowLeftIcon } from "lucide-react";
 
 import { BlogContent } from "@/components/site/blog-content";
+import { BlogPostJsonLd } from "@/components/site/json-ld";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteNav } from "@/components/site/site-nav";
 import { getLocale } from "@/lib/i18n/dictionaries";
@@ -57,6 +58,17 @@ export default async function BlogPostPage({ params }: PageProps<"/[locale]/blog
 
   return (
     <div className="site-shell min-h-screen overflow-x-clip font-sans">
+      {/* Donnees structurees de l'article : l'adresse declaree est celle sans
+          prefixe de langue, la meme que le `canonical` ci-dessus. */}
+      <BlogPostJsonLd
+        title={post.meta_title || post.title}
+        description={post.meta_description || post.excerpt || undefined}
+        slug={post.slug}
+        publishedAt={post.published_at}
+        author={post.author_name}
+        image={cover}
+      />
+
       <SiteNav />
       <main className="relative isolate">
         <div aria-hidden className="site-glow pointer-events-none absolute inset-0 -z-10 opacity-40" />

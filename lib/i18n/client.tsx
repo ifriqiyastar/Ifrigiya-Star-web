@@ -43,6 +43,23 @@ export function I18nProvider({
   );
 }
 
+/**
+ * La variante tolerante, pour les composants qui peuvent se rendre **hors**
+ * du fournisseur : la page d'erreur du site public (`app/[locale]/error.tsx`)
+ * se rend au-dessus de la mise en page quand c'est elle qui a echoue, et
+ * jeter la masquerait l'erreur reelle.
+ *
+ * ⚠️ ELLE REND `null` PLUTOT QU'UN DICTIONNAIRE DE REPLI, et c'est le poids
+ * du paquet qui le decide : importer `messages/fr.json` ici mettrait 48 ko de
+ * JSON dans le lot commun a TOUS les composants client du site — l'entete, le
+ * carrousel, le formulaire — alors que le dictionnaire leur arrive deja du
+ * serveur. L'appelant qui a besoin d'un repli l'importe chez lui, ou il ne
+ * pese que sur sa propre route.
+ */
+export function useI18nSafe(): I18nValue | null {
+  return useContext(I18nContext);
+}
+
 export function useI18n(): I18nValue {
   const value = useContext(I18nContext);
   // Un composant client rendu hors du fournisseur n'a aucun texte a afficher :

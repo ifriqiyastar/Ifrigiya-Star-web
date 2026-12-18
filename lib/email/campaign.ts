@@ -10,6 +10,7 @@ import { emailLocale, resolveEmailCopy, type ResolvedEmailCopy } from "@/emails/
 import type { Locale } from "@/lib/i18n/config";
 import type { EmailBlock } from "@/lib/email/blocks";
 import type { RichDoc } from "@/lib/rich-text/server";
+import { SITE_URL } from "@/lib/site-url";
 
 /**
  * Le canal email des campagnes : rendu du gabarit, signature du lien de
@@ -45,17 +46,12 @@ export const EMAIL_UNSUBSCRIBE_MAILBOX = "desabonnement@ifriqiya-soccer.com";
 
 /**
  * Une URL de courriel est absolue et lue par un client de messagerie : un
- * chemin relatif n'y veut rien dire. `NEXT_PUBLIC_SITE_URL` si elle est
- * renseignee, le domaine de production sinon — jamais rien.
- *
- * ⚠️ **Avec le `www.`**, qui est l'hote canonique : l'apex repond 308 vers
- * lui. Une redirection est sans consequence dans un navigateur, mais le
- * proxy d'images de Gmail et celui d'Outlook ne la suivent pas toujours — le
- * logo disparaitrait sans que rien ne le signale. Verifie : `curl` sur
- * l'apex rend `308 https://www.ifriqiya-soccer.com/`.
+ * chemin relatif n'y veut rien dire. La constante vit dans `lib/site-url.ts`,
+ * module neutre : le plan de site et les donnees structurees en ont besoin
+ * sans pouvoir importer ce fichier-ci, qui est `server-only` et tire Resend.
+ * Reexportee ici, ou les appelants historiques la cherchent.
  */
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "https://www.ifriqiya-soccer.com";
+export { SITE_URL } from "@/lib/site-url";
 
 /** Maximum documente par Resend pour un appel `batch`. */
 const BATCH_SIZE = 100;

@@ -700,5 +700,13 @@
     "ctaPrimary": "Back to home",
     "ctaSecondary": "Contact us",
     "linksHeading": "Carry on here"
+  },
+  "error": {
+    "pill": "Error",
+    "title": "Something went wrong",
+    "lead": "This page could not be displayed. Try again in a moment; if it keeps happening, get in touch.",
+    "retry": "Try again",
+    "home": "Back to home",
+    "reference": "Reference: {digest}"
   }
 }
