@@ -1,4 +1,4 @@
-import { getAdminI18n } from "@/lib/i18n/admin";
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -34,6 +34,8 @@ import { PageHeader } from "@/components/admin/page-header";
 import { PlanPrice } from "@/components/admin/plan-price";
 import { Panel } from "@/components/admin/panel";
 import { FluxPanel, type Flux, type FluxRow } from "@/components/admin/flux-panel";
+import { TileRowSkeleton } from "@/components/admin/skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RevenueChart, type RevenueRow } from "@/components/admin/revenue-chart";
 import { SignupPanel } from "@/components/admin/signup-panel";
 import { StatCard } from "@/components/admin/stat-card";
@@ -58,8 +60,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardPage({ searchParams }: PageProps<"/[locale]/admin">) {
-  const i18n = await getAdminI18n();
-
   const admin = await requireAdmin();
   const [locale, dict] = await Promise.all([getAdminLocale(), getAdminDict()]);
   const access = await getAdminAccess(admin.userId, dict);
@@ -70,9 +70,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
   if (!access.permissions.includes("dashboard.read")) {
     redirect(localePath(locale, firstAccessiblePath(access.permissions)));
   }
+  // La coquille ne garde que ce dont la tete de page a besoin : les mesures,
+  // les formats et les libelles vivent avec le corps, sous la frontiere.
   const d = dict.dashboard;
-  const { formatAmount, formatDate, formatDuration, formatNumber } = makeFormat(locale);
-  const { entry, label } = makeLabels(locale);
   const href = (path: string) => localePath(locale, path);
   const resolved = await searchParams;
   const requestedPeriod = Number(typeof resolved.periode === "string" ? resolved.periode : 30);
@@ -109,15 +109,150 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     ? (requestedStep as SignupStep)
     : "semaine";
 
-  // Les URL du repli en liens, calculees ici : `i18n.path()` est serveur, et
+
+  return (
+    <>
+      <PageHeader
+        // ⚠️ EN HAUT A GAUCHE, ET PAS DANS `actions` : ce selecteur gouverne
+        // ce que l'ecran MONTRE — l'unite de tous ses montants — la ou les
+        // actions a droite font quelque chose. Et c'est un reglage de
+        // PLATEFORME : il vaut pour tous les administrateurs, pas pour
+        // l'onglet courant.
+        leading={
+          /* Il lit les devises reellement encaissees, donc les agregats :
+             sous sa propre frontiere, cette lecture ne retient plus le titre
+             ni le selecteur de periode. */
+          <Suspense fallback={<Skeleton className="h-9 w-36 rounded-md" />}>
+            <CurrencyPicker period={period} signupStep={signupStep} />
+          </Suspense>
+        }
+        breadcrumb={[
+          { label: d.home, href: href("/admin") },
+          { label: d.current },
+        ]}
+        title={d.title}
+        description={d.description}
+        actions={
+          <>
+            {/* La periode s'applique des la selection : le bouton « Filtrer »
+                qui suivait — un lien vers l'annuaire des utilisateurs — a ete
+                retire a la demande du client. */}
+            <DashboardPeriod value={period} />
+            {/* « Exporter » pointe sur l'export qui existe : le journal des
+                paiements en CSV. Pas d'export du tableau de bord lui-meme —
+                il n'y a pas de fichier derriere. */}
+            <Link
+              href={href("/admin/finances/export")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-bold text-brand-foreground transition-[filter] hover:brightness-110"
+            >
+              <DownloadIcon className="size-4" />
+              {d.export}
+            </Link>
+          </>
+        }
+      />
+
+      {/* ⚠️ TOUT LE TABLEAU DE BORD SOUS UNE FRONTIERE. C'est l'ecran le
+          plus lourd de l'application — deux RPC d'agregats, le comptage des
+          files, le barème de change — et la page n'affichait rien avant la
+          derniere : ni titre, ni selecteur de periode, donc aucun moyen de
+          changer d'avis pendant l'attente. La tete de page part maintenant au
+          premier octet, le corps suit. */}
+      <Suspense fallback={<DashboardBodySkeleton />}>
+        <DashboardBody period={period} flux={flux} signupStep={signupStep} devise={typeof resolved.devise === "string" ? resolved.devise : undefined} />
+      </Suspense>
+    </>
+  );
+}
+
+/** Le squelette du corps : huit tuiles, puis les deux grands panneaux. */
+function DashboardBodySkeleton() {
+  return (
+    <>
+      <TileRowSkeleton count={8} grid="grid-cols-2 gap-3 lg:grid-cols-4" />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <Skeleton className="h-96 rounded-xl lg:col-span-8" />
+        <Skeleton className="h-96 rounded-xl lg:col-span-4" />
+      </div>
+      <Skeleton className="h-80 rounded-xl" />
+    </>
+  );
+}
+
+/**
+ * Le selecteur de devise d'affichage.
+ *
+ * Il propose d'abord les devises REELLEMENT ENCAISSEES — les seules ou
+ * choisir revient, pour une partie des montants, a ne rien convertir du tout
+ * — d'ou la lecture des agregats, memoisee et partagee avec le corps.
+ */
+async function CurrencyPicker({
+  period,
+  signupStep,
+}: {
+  period: number;
+  signupStep: SignupStep;
+}) {
+  const dict = await getAdminDict();
+  const d = dict.dashboard;
+  const [data, conversion] = await Promise.all([
+    getDashboard(period, signupStep),
+    fetchCurrencyConversion(),
+  ]);
+  const payload = data.payload;
+  const series = data.revenue ? data.revenue.rows : monthlySeries(payload?.revenue);
+  const currencies = currencyTotals(series);
+  const collectedCurrencies = [
+    ...new Set(currencies.map((entry) => entry.currency).filter(Boolean)),
+  ].sort();
+  const otherCurrencies = [
+    ...new Set([...(conversion.target ? [conversion.target] : []), ...COMMON_CURRENCIES]),
+  ]
+    .filter((code) => !collectedCurrencies.includes(code))
+    .sort();
+
+  return (
+    <CurrencySelect
+      action={setDisplayCurrency}
+      value={conversion.target ?? ""}
+      collected={collectedCurrencies}
+      others={otherCurrencies}
+      label={d.revenueCurrency}
+      noneLabel={d.revenueCurrencyNone}
+      collectedLabel={d.revenueCurrencyCollected}
+      othersLabel={d.revenueCurrencyOthers}
+    />
+  );
+}
+
+/** Le tableau de bord lui-meme : tuiles, revenus, inscriptions, files. */
+async function DashboardBody({
+  period,
+  flux,
+  signupStep,
+  devise,
+}: {
+  period: number;
+  flux: Flux;
+  signupStep: SignupStep;
+  /** La devise d'affichage demandee par l'URL, si elle en porte une. */
+  devise?: string;
+}) {
+  const [locale, dict] = await Promise.all([getAdminLocale(), getAdminDict()]);
+  const admin = await requireAdmin();
+  const access = await getAdminAccess(admin.userId, dict);
+  const d = dict.dashboard;
+  const { formatAmount, formatDate, formatDuration, formatNumber } = makeFormat(locale);
+  const { entry, label } = makeLabels(locale);
+  const href = (path: string) => localePath(locale, path);
+  // Les URL du repli en liens, calculees ici : `href()` est serveur, et
   // une fonction ne traverse pas la frontiere vers un composant client.
   const signupStepHrefs = Object.fromEntries(
     (["jour", "semaine", "mois", "annee"] as const).map((step) => [
       step,
-      i18n.path(`/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${step}`),
+      href(`/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${step}`),
     ]),
   ) as Record<SignupStep, string>;
-
   // ⚠️ `fetchCurrencyConversion()` NE COUTE PAS UNE VAGUE DE PLUS : elle part
   // avec les deux autres lectures. La regle du depot porte sur les
   // allers-retours, pas sur le nombre de requetes.
@@ -205,26 +340,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
    * une etiquette « EUR » qui aurait l'air d'une mesure.
    */
   const converted = convertTotals(currencies, conversion);
-  /**
-   * Les devises du selecteur, en deux groupes.
-   *
-   * Celles que la plateforme ENCAISSE d'abord : ce sont les seules ou
-   * choisir la devise revient, pour une partie des montants, a ne rien
-   * convertir du tout — donc a ne rien approximer. Les autres ne sont
-   * proposees que pour la lecture.
-   */
-  const collectedCurrencies = [
-    ...new Set(currencies.map((entry) => entry.currency).filter(Boolean)),
-  ].sort();
-  const otherCurrencies = [
-    ...new Set([
-      ...(conversion.target ? [conversion.target] : []),
-      ...COMMON_CURRENCIES,
-    ]),
-  ]
-    .filter((code) => !collectedCurrencies.includes(code))
-    .sort();
-  const requestedCurrency = typeof resolved.devise === "string" ? resolved.devise : null;
+  const requestedCurrency = devise ?? null;
   const activeCurrency =
     currencies.find((entry) => entry.currency === requestedCurrency) ?? currencies[0] ?? null;
   // Le repli mensuel ne sait pas ventiler : il rend une entree a devise vide.
@@ -423,53 +539,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     }))
     .sort((a, b) => b.value - a.value);
 
-
   return (
     <>
-      <PageHeader
-        // ⚠️ EN HAUT A GAUCHE, ET PAS DANS `actions` : ce selecteur gouverne
-        // ce que l'ecran MONTRE — l'unite de tous ses montants — la ou les
-        // actions a droite font quelque chose. Et c'est un reglage de
-        // PLATEFORME : il vaut pour tous les administrateurs, pas pour
-        // l'onglet courant.
-        leading={
-          <CurrencySelect
-            action={setDisplayCurrency}
-            value={conversion.target ?? ""}
-            collected={collectedCurrencies}
-            others={otherCurrencies}
-            label={d.revenueCurrency}
-            noneLabel={d.revenueCurrencyNone}
-            collectedLabel={d.revenueCurrencyCollected}
-            othersLabel={d.revenueCurrencyOthers}
-          />
-        }
-        breadcrumb={[
-          { label: d.home, href: href("/admin") },
-          { label: d.current },
-        ]}
-        title={d.title}
-        description={d.description}
-        actions={
-          <>
-            {/* La periode s'applique des la selection : le bouton « Filtrer »
-                qui suivait — un lien vers l'annuaire des utilisateurs — a ete
-                retire a la demande du client. */}
-            <DashboardPeriod value={period} />
-            {/* « Exporter » pointe sur l'export qui existe : le journal des
-                paiements en CSV. Pas d'export du tableau de bord lui-meme —
-                il n'y a pas de fichier derriere. */}
-            <Link
-              href={href("/admin/finances/export")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-bold text-brand-foreground transition-[filter] hover:brightness-110"
-            >
-              <DownloadIcon className="size-4" />
-              {d.export}
-            </Link>
-          </>
-        }
-      />
-
       {data.error ? (
         <p className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs leading-relaxed text-destructive">
           <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
@@ -730,7 +801,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
           currencies={currencies.map((entry) => ({
             code: entry.currency,
             label: entry.currency || d.revenueCurrencyUnknown,
-            href: i18n.path(
+            href: href(
               `/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${signupStep}&devise=${entry.currency}`,
             ),
             active: entry.currency === activeCurrency?.currency,

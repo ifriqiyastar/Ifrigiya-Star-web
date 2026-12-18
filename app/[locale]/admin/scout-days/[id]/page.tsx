@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import { AxisScores } from "@/components/admin/axis-scores";
 import { STACKED_ON_MOBILE } from "@/components/admin/table-stack";
@@ -70,6 +71,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
 
+/**
+ * Le formulaire de modification, et le seul endroit qui demande le
+ * referentiel pays (`fetchCountries()`, service externe).
+ */
+async function EditDialog(
+  props: Omit<React.ComponentProps<typeof ScoutDayDialog>, "countries">,
+) {
+  const countries = await fetchCountries();
+  return <ScoutDayDialog countries={countries} {...props} />;
+}
+
 export default async function ScoutDayDetailPage({
   params,
 }: PageProps<"/[locale]/admin/scout-days/[id]">) {
@@ -127,7 +139,6 @@ export default async function ScoutDayDetailPage({
     evaluationsByRegistration.set(evaluation.registration_id, list);
   }
 
-  const countries = await fetchCountries();
   const organizer = profiles.get(scoutDay.organizer_id);
   const validator = scoutDay.validated_by ? profiles.get(scoutDay.validated_by) : undefined;
   const awaitingValidation = scoutDay.status === "en_attente_validation";
@@ -171,27 +182,34 @@ export default async function ScoutDayDetailPage({
           }
           actions={
             <>
-              <ScoutDayDialog
-                countries={countries}
-                value={{
-                  id: scoutDay.id,
-                  title: scoutDay.title,
-                  description: scoutDay.description,
-                  event_date: scoutDay.event_date,
-                  start_time: scoutDay.start_time,
-                  end_time: scoutDay.end_time,
-                  location: scoutDay.location,
-                  capacity: scoutDay.capacity,
-                  location_address: scoutDay.location_address,
-                  latitude: scoutDay.latitude,
-                  longitude: scoutDay.longitude,
-                  // Le jsonb tel quel : le formulaire edite les vraies cles.
-                  eligibility_criteria: criteria as CriteriaShape,
-                  is_paid: scoutDay.is_paid,
-                  price_amount: scoutDay.price_amount,
-                  price_currency: scoutDay.price_currency,
-                }}
-              />
+              {/* ⚠️ LE REFERENTIEL PAYS QUITTE LE CHEMIN CRITIQUE. Il vient
+                  d'un service externe et n'est lu que par ce formulaire, que
+                  l'on n'ouvre pas a chaque visite : attendu ici, il retardait
+                  l'affichage de TOUTE la fiche — inscriptions, paiements,
+                  rapports compris. Sous sa frontiere, le bouton apparait des
+                  que la liste arrive, le reste n'attend plus. */}
+              <Suspense fallback={null}>
+                <EditDialog
+                  value={{
+                    id: scoutDay.id,
+                    title: scoutDay.title,
+                    description: scoutDay.description,
+                    event_date: scoutDay.event_date,
+                    start_time: scoutDay.start_time,
+                    end_time: scoutDay.end_time,
+                    location: scoutDay.location,
+                    capacity: scoutDay.capacity,
+                    location_address: scoutDay.location_address,
+                    latitude: scoutDay.latitude,
+                    longitude: scoutDay.longitude,
+                    // Le jsonb tel quel : le formulaire edite les vraies cles.
+                    eligibility_criteria: criteria as CriteriaShape,
+                    is_paid: scoutDay.is_paid,
+                    price_amount: scoutDay.price_amount,
+                    price_currency: scoutDay.price_currency,
+                  }}
+                />
+              </Suspense>
               {scoutDay.status === "publie" ? (
                 <ActionButton
                   action={setScoutDayStatus.bind(null, scoutDay.id, "brouillon")}

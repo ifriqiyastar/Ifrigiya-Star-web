@@ -102,34 +102,42 @@ export default async function ReportDossierPage({
   const content = targets.get(`${row.target_type}:${row.target_id}`);
 
   const isAccount = ACCOUNT_TARGETS.includes(row.target_type);
-  const blocks = isAccount ? await fetchBlockSignals([row.target_id]) : undefined;
+
+  /**
+   * ⚠️ QUATRE LECTURES, UNE SEULE VAGUE. Elles s'enchainaient une a une —
+   * blocages, recidives, antecedents, identites — alors qu'aucune n'a besoin
+   * du resultat des autres : toutes ne dependent que du signalement deja lu
+   * et de sa cible. Sur une base distante, c'etaient trois allers-retours
+   * payes pour rien sur un ecran qu'un moderateur ouvre a chaque dossier.
+   */
+  const [blocks, { count: reportCount }, { count: sanctionCount }, profiles] = await Promise.all([
+    isAccount ? fetchBlockSignals([row.target_id]) : Promise.resolve(undefined),
+    // Le nombre de signalements ouverts sur la meme cible : une recidive
+    // change la lecture d'un motif isole.
+    supabase
+      .from("reports")
+      .select("id", { count: "exact", head: true })
+      .eq("target_type", row.target_type)
+      .eq("target_id", row.target_id),
+    // Antecedents : signalements deja instruits **avec une mesure** sur la
+    // meme cible. Un compte deja sanctionne ne se lit pas comme un premier
+    // ecart.
+    supabase
+      .from("reports")
+      .select("id", { count: "exact", head: true })
+      .eq("target_type", row.target_type)
+      .eq("target_id", row.target_id)
+      .eq("status", "traite")
+      .neq("moderation_action", "aucune"),
+    fetchProfilesByIds([
+      row.reporter_id,
+      row.target_id,
+      row.proposed_by,
+      row.handled_by,
+      content?.authorId,
+    ].filter((value): value is string => Boolean(value))),
+  ]);
   const block = blocks?.get(row.target_id);
-
-  // Le nombre de signalements ouverts sur la meme cible : une recidive change
-  // la lecture d'un motif isole.
-  const { count: reportCount } = await supabase
-    .from("reports")
-    .select("id", { count: "exact", head: true })
-    .eq("target_type", row.target_type)
-    .eq("target_id", row.target_id);
-
-  // Antecedents : signalements deja instruits **avec une mesure** sur la meme
-  // cible. Un compte deja sanctionne ne se lit pas comme un premier ecart.
-  const { count: sanctionCount } = await supabase
-    .from("reports")
-    .select("id", { count: "exact", head: true })
-    .eq("target_type", row.target_type)
-    .eq("target_id", row.target_id)
-    .eq("status", "traite")
-    .neq("moderation_action", "aucune");
-
-  const profiles = await fetchProfilesByIds([
-    row.reporter_id,
-    row.target_id,
-    row.proposed_by,
-    row.handled_by,
-    content?.authorId,
-  ].filter((value): value is string => Boolean(value)));
 
   const reporter = profiles.get(row.reporter_id);
   const accountTarget = profiles.get(row.target_id);

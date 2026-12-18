@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getAdminI18n } from "@/lib/i18n/admin";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,6 +29,7 @@ import { DocumentPreviewDialog } from "@/components/admin/document-preview-dialo
 import { EmptyState } from "@/components/admin/empty-state";
 import { MediaPreviewDialog } from "@/components/admin/media-preview-dialog";
 import { Panel, PanelHeader } from "@/components/admin/panel";
+import { FormPanelSkeleton, TableSkeleton } from "@/components/admin/skeletons";
 import { PremiumDialog, type PremiumOption } from "@/components/admin/premium-dialog";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { SegmentedNav } from "@/components/admin/segmented-nav";
@@ -461,9 +463,26 @@ export default async function UserDetailPage({
         </div>
       ) : null}
 
-      {vue === "dossier" ? <DossierView profileId={profile.id} role={profile.role} /> : null}
-      {vue === "contenus" ? <ContentView profileId={profile.id} role={profile.role} /> : null}
-      {vue === "finances" ? <FinancesView profileId={profile.id} role={profile.role} /> : null}
+      {/* ⚠️ CHAQUE ONGLET SOUS SA FRONTIERE. Changer d'onglet est un
+          changement d'URL : la page entiere est rejouee, et sans frontiere
+          c'est l'ecran complet — identite, pastilles, onglets — qui attendait
+          la lecture du nouvel onglet avant de reapparaitre. L'onglet « Fiche »
+          n'en a pas besoin : il ne lit rien de plus que la page. */}
+      {vue === "dossier" ? (
+        <Suspense fallback={<FormPanelSkeleton fields={3} />}>
+          <DossierView profileId={profile.id} role={profile.role} />
+        </Suspense>
+      ) : null}
+      {vue === "contenus" ? (
+        <Suspense fallback={<TableSkeleton rows={6} />}>
+          <ContentView profileId={profile.id} role={profile.role} />
+        </Suspense>
+      ) : null}
+      {vue === "finances" ? (
+        <Suspense fallback={<TableSkeleton rows={6} />}>
+          <FinancesView profileId={profile.id} role={profile.role} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

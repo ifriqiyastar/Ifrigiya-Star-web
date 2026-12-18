@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { isMissingRpc } from "@/lib/actions/result";
 import {
   periodRevenueFromRow,
@@ -122,7 +124,16 @@ export type DashboardPlan = {
  * 202612160003, parce qu'aucun reglage de periode ne permettait de les voir
  * par annee, ni par jour sans reduire toute la page a sept jours.
  */
-export async function getDashboard(periodDays = 30, signupStep?: SignupStep) {
+/**
+ * ⚠️ `cache()` (React), **arguments primitifs**. Deux frontieres de `/admin`
+ * la lisent — le selecteur de devise de la tete de page et le corps du
+ * tableau de bord — et sans memo par requete, les decouper aurait double les
+ * deux RPC les plus lourdes de l'application.
+ */
+export const getDashboard = cache(async function getDashboard(
+  periodDays = 30,
+  signupStep?: SignupStep,
+) {
   const supabase = await createClient();
 
   // ⚠️ DEUX APPELS, PAS QUINZE. `get_admin_dashboard()` vient de l'app mobile
@@ -177,7 +188,7 @@ export async function getDashboard(periodDays = 30, signupStep?: SignupStep) {
     error: rpc.error?.message ?? null,
     ...extras,
   };
-}
+});
 
 /**
  * La ligne rendue par `public.admin_dashboard_counts()`.
