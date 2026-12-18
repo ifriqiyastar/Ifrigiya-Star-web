@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CreditCardIcon } from "lucide-react";
 
@@ -18,6 +19,7 @@ import { PlanPrice } from "@/components/admin/plan-price";
 import { Pagination } from "@/components/admin/pagination";
 import { Panel, PanelHeader } from "@/components/admin/panel";
 import { STACKED_ON_MOBILE } from "@/components/admin/table-stack";
+import { TableSkeleton, TileRowSkeleton } from "@/components/admin/skeletons";
 import { StatusPill } from "@/components/admin/status-pill";
 import { UserCell } from "@/components/admin/user-cell";
 import {
@@ -73,15 +75,56 @@ export default async function AbonnementsPage({
         description={i18n.t("Activer ou annuler une souscription depuis ici agit sur la base, sans passer par le prestataire de paiement : a reserver aux corrections et aux activations hors ligne.")}
       />
 
-      <FinanceMetrics basePath={path} params={params} />
+      {/* Chaque section sous sa propre frontiere — meme raison que l'onglet
+          des paiements : sans elles, rien ne s'affichait avant la plus lente
+          des lectures, et un changement de filtre reconstruisait l'ecran
+          entier au lieu de la seule liste. */}
+      <Suspense fallback={<TileRowSkeleton count={4} grid="grid-cols-2 gap-3 xl:grid-cols-4" bar />}>
+        <FinanceMetrics basePath={path} params={params} />
+      </Suspense>
 
-      <SubscriptionsQueue params={params} path={path} />
+      <Panel>
+        {/* L'en-tete de page porte deja la mise en garde sur l'effet des gestes ;
+            la repeter mot pour mot ici la faisait figurer deux fois sur le meme
+            ecran. Ce panneau dit a la place ce que la liste montre — un compte,
+            une ligne —, sans quoi un pied annoncant cinq entrees pour six
+            souscriptions se lit comme un decompte faux. */}
+        <PanelHeader
+          title={i18n.t("Abonnements")}
+          description={i18n.t("Un compte par ligne, avec sa souscription la plus recente. Le nombre de souscriptions ouvre l'historique complet du compte.")}
+        />
+        {/* ⚠️ HORS DE LA FRONTIERE, et doit le rester : dedans, la barre etait
+            reconstruite avec la liste et le champ de recherche perdait le
+            focus en pleine frappe. */}
+        <FilterBar
+          basePath={path}
+          params={params}
+          searchPlaceholder={i18n.t("Nom ou email de l'abonne…")}
+          filters={[
+            {
+              name: "statut",
+              label: i18n.t("Statut"),
+              options: i18n.labels.options(SUBSCRIPTION_STATUS),
+            },
+            { name: "type", label: i18n.t("Offre"), options: i18n.labels.options(PLAN_CODE) },
+          ]}
+        />
+        <Suspense fallback={<TableSkeleton rows={FINANCE_PAGE_SIZE} />}>
+          <SubscriptionsQueue params={params} path={path} />
+        </Suspense>
+      </Panel>
 
-      <FinanceNotes />
+      <Suspense fallback={null}>
+        <FinanceNotes />
+      </Suspense>
     </>
   );
 }
 
+/**
+ * La liste filtree : la seule partie que les filtres changent. Son panneau,
+ * son en-tete et sa barre vivent dans la page, au-dessus de la frontiere.
+ */
 async function SubscriptionsQueue({
   params,
   path,
@@ -149,29 +192,7 @@ async function SubscriptionsQueue({
   ]);
 
   return (
-    <Panel>
-      {/* L'en-tete de page porte deja la mise en garde sur l'effet des gestes ;
-          la repeter mot pour mot ici la faisait figurer deux fois sur le meme
-          ecran. Ce panneau dit a la place ce que la liste montre — un compte,
-          une ligne —, sans quoi un pied annoncant cinq entrees pour six
-          souscriptions se lit comme un decompte faux. */}
-      <PanelHeader
-        title={i18n.t("Abonnements")}
-        description={i18n.t("Un compte par ligne, avec sa souscription la plus recente. Le nombre de souscriptions ouvre l'historique complet du compte.")}
-      />
-      <FilterBar
-        basePath={path}
-        params={params}
-        searchPlaceholder={i18n.t("Nom ou email de l'abonne…")}
-        filters={[
-          {
-            name: "statut",
-            label: i18n.t("Statut"),
-            options: i18n.labels.options(SUBSCRIPTION_STATUS),
-          },
-          { name: "type", label: i18n.t("Offre"), options: i18n.labels.options(PLAN_CODE) },
-        ]}
-      />
+    <>
       {error ? <FinanceError message={error.message} /> : null}
       {!rows.length ? (
         <EmptyState
@@ -337,7 +358,7 @@ async function SubscriptionsQueue({
         pageSize={FINANCE_PAGE_SIZE}
         total={total}
       />
-    </Panel>
+    </>
   );
 }
 

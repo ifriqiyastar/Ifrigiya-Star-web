@@ -312,8 +312,9 @@ references below.
 ## Code conventions
 
 - **Filter/tab state lives in the URL**, never in component state, so pages stay
-  Server Components that re-query. ⚠️ **One documented exception**, the signup
-  step selector on `/admin` (`SignupPanel`): re-querying there meant re-rendering
+  Server Components that re-query. ⚠️ **Two documented exceptions, both on
+  `/admin`** — the signup step selector (`SignupPanel`) and the flux selector of
+  the revenue panel (`FluxPanel`): re-querying there meant re-rendering
   the *whole* dashboard — `get_admin_dashboard()`, `admin_dashboard_counts()`,
   the queue counts, ~2 s of measured network on a warm connection — to regroup a
   few dozen rows already read. `admin_dashboard_counts()` returns all four steps
@@ -321,10 +322,28 @@ references below.
   `history.replaceState` keeps `?pas=` shareable without a server render. The
   exception is earned by the round-trip cost, not by convenience: it applies when
   every option's data is already in hand and re-querying would redo work that
-  cannot change. `FilterBar` and `Pagination` receive the
+  cannot change. The flux tabs (« Tous flux / Scout Days / Abonnements ») met
+  that test exactly — the filter only zeroes one of the two series of a chart
+  already computed, and each click re-ran the whole dashboard; the three charts
+  are now rendered server-side and the client picks one. ⚠️ **A component that
+  writes the URL this way starts from `window.location.search` and sets only its
+  own key**: rebuilding the query from the props it happens to know erased the
+  neighbours' (`?devise=` vanished on every step change) and wrote back a flux
+  the server render had stopped being right about. `FilterBar` and `Pagination` receive the
   already-awaited `searchParams` as a plain `params` record and build hrefs from
   it — they never call `useSearchParams()`. Tabs are links (`SegmentedNav`), so
   each view only loads its own data.
+- ⚠️ **Un ecran de liste diffuse ses sections : rien n'attend la lecture la
+  plus lente.** La page ne doit plus `await` que sa garde et ses parametres ;
+  chaque section vit sous son `<Suspense>` avec le squelette de
+  `components/admin/skeletons.tsx`, et **la barre de filtres reste au-dessus de
+  la frontiere**. Sans cela, changer un filtre reconstruisait l'ecran entier —
+  tuiles, files voisines, calendrier compris — puis le remplacait d'un coup, ce
+  qui se lit comme un rechargement de page ; et le champ de recherche, rendu
+  dans le meme sous-arbre que la liste, perdait le focus en pleine frappe. Une
+  lecture partagee par deux frontieres passe par `cache()` (React), avec des
+  **arguments primitifs** — la memoisation compare par identite, un objet
+  reconstruit a chaque appel ne serait jamais reconnu (`fetchScoutDayList`).
 - **Read queries live in `lib/queries/*.ts`** (`users`, `user-detail`,
   `dashboard`, `profiles`) and return already-shaped rows; pages compose them
   rather than calling `supabase.from()` inline. Page size constants live beside

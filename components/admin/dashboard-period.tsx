@@ -32,11 +32,12 @@ export function DashboardPeriod({ value }: { value: number }) {
   const [pending, startTransition] = React.useTransition();
 
   function choose(period: string) {
-    const query = new URLSearchParams({ periode: period });
-    for (const key of ["flux", "pas"]) {
-      const value = searchParams.get(key);
-      if (value) query.set(key, value);
-    }
+    // ⚠️ TOUS les parametres voisins sont conserves, et non une liste
+    // nommee : `?devise=` n'y figurait pas et disparaissait a chaque
+    // changement de periode, remettant le graphique sur une autre devise que
+    // celle qu'on venait de choisir.
+    const query = new URLSearchParams(searchParams.toString());
+    query.set("periode", period);
     startTransition(() => {
       router.push(localePath(locale, `/admin?${query.toString()}`), { scroll: false });
     });

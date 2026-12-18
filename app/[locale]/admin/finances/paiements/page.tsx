@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DownloadIcon, HandCoinsIcon, ReceiptTextIcon } from "lucide-react";
@@ -19,6 +20,7 @@ import { Pagination } from "@/components/admin/pagination";
 import { Panel, PanelHeader } from "@/components/admin/panel";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
 import { STACKED_ON_MOBILE } from "@/components/admin/table-stack";
+import { TableSkeleton, TileRowSkeleton } from "@/components/admin/skeletons";
 import { StatusPill } from "@/components/admin/status-pill";
 import { UserCell } from "@/components/admin/user-cell";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -103,19 +105,62 @@ export default async function PaiementsPage({
         }
       />
 
-      <FinanceMetrics basePath={path} params={params} />
+      {/* Chaque section sous sa propre frontiere. Sans elles, la page
+          n'affichait rien tant que la PLUS LENTE des lectures n'avait pas
+          repondu — et au moindre changement de filtre, c'est l'ecran entier
+          qui etait reconstruit puis remplace d'un coup, ce qui se lit comme
+          un rechargement. Les revenus et les encaissements a saisir ne
+          dependent d'aucun filtre : ils restent a l'ecran pendant que la
+          liste, elle, se refait. */}
+      <Suspense fallback={<TileRowSkeleton count={4} grid="grid-cols-2 gap-3 xl:grid-cols-4" bar />}>
+        <FinanceMetrics basePath={path} params={params} />
+      </Suspense>
 
       {/* Avant le releve, pas dedans : ce sont les encaissements qui RESTENT a
           saisir, et ils n'ont aucune ligne dans la table des paiements. */}
-      <UnsettledScoutDayRegistrations />
+      <Suspense fallback={null}>
+        <UnsettledScoutDayRegistrations />
+      </Suspense>
 
-      <PaymentsQueue params={params} path={path} />
+      <Panel>
+        <PanelHeader
+          title={i18n.t("Paiements")}
+          description={i18n.t("« Activer manuellement » sert aux encaissements hors ligne et laisse une trace de l'administrateur qui a valide.")}
+        />
+        {/* ⚠️ LA BARRE DE FILTRES EST HORS DE LA FRONTIERE, et doit le rester :
+            dedans, elle etait reconstruite avec la liste a chaque changement —
+            le champ de recherche perdait le focus en pleine frappe. */}
+        <FilterBar
+          basePath={path}
+          params={params}
+          // La reference n'est plus annoncee puisque la colonne ne l'est plus
+          // — mais la recherche continue de la faire correspondre plus bas : le
+          // jour ou une passerelle en ecrira, une reference collee ici trouvera
+          // toujours son paiement.
+          searchPlaceholder={i18n.t("Nom, email…")}
+          filters={[
+            { name: "statut", label: i18n.t("Statut"), options: i18n.labels.options(PAYMENT_STATUS) },
+            { name: "type", label: i18n.t("Objet"), options: i18n.labels.options(PAYMENT_TYPE) },
+            { name: "moyen", label: i18n.t("Moyen"), options: i18n.labels.options(PAYMENT_METHOD) },
+          ]}
+        />
+        <Suspense fallback={<TableSkeleton rows={FINANCE_PAGE_SIZE} />}>
+          <PaymentsQueue params={params} path={path} />
+        </Suspense>
+      </Panel>
 
-      <FinanceNotes />
+      <Suspense fallback={null}>
+        <FinanceNotes />
+      </Suspense>
     </>
   );
 }
 
+/**
+ * Le releve lui-meme : la seule partie que les filtres changent. Son panneau,
+ * son en-tete et sa barre de filtres vivent dans la page, au-dessus de la
+ * frontiere — eux n'ont aucune lecture a attendre.
+ */
 async function PaymentsQueue({
   params,
   path,
@@ -156,25 +201,7 @@ async function PaymentsQueue({
   ]);
 
   return (
-    <Panel>
-      <PanelHeader
-        title={i18n.t("Paiements")}
-        description={i18n.t("« Activer manuellement » sert aux encaissements hors ligne et laisse une trace de l'administrateur qui a valide.")}
-      />
-      <FilterBar
-        basePath={path}
-        params={params}
-        // La reference n'est plus annoncee puisque la colonne ne l'est plus
-        // — mais la recherche continue de la faire correspondre plus bas : le
-        // jour ou une passerelle en ecrira, une reference collee ici trouvera
-        // toujours son paiement.
-        searchPlaceholder={i18n.t("Nom, email…")}
-        filters={[
-          { name: "statut", label: i18n.t("Statut"), options: i18n.labels.options(PAYMENT_STATUS) },
-          { name: "type", label: i18n.t("Objet"), options: i18n.labels.options(PAYMENT_TYPE) },
-          { name: "moyen", label: i18n.t("Moyen"), options: i18n.labels.options(PAYMENT_METHOD) },
-        ]}
-      />
+    <>
       {error ? <FinanceError message={error.message} /> : null}
       {!rows.length ? (
         <EmptyState
@@ -331,7 +358,7 @@ async function PaymentsQueue({
         pageSize={FINANCE_PAGE_SIZE}
         total={count ?? 0}
       />
-    </Panel>
+    </>
   );
 }
 

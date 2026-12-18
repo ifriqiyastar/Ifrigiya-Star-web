@@ -48,7 +48,6 @@ export function SignupPanel({
   single,
   initialStep,
   period,
-  flux,
   directoryHref,
   stepHrefs,
 }: {
@@ -58,7 +57,6 @@ export function SignupPanel({
   single: PeriodSignups | null;
   initialStep: SignupStep;
   period: number;
-  flux: string;
   directoryHref: string;
   /**
    * L'URL de chaque pas, pour le repli en liens.
@@ -99,8 +97,14 @@ export function SignupPanel({
     setStep(next);
     // L'URL suit, sans rendu serveur. Next accepte `history.replaceState`
     // pour exactement cet usage.
-    const query = new URLSearchParams({ periode: String(period) });
-    if (flux !== "tous") query.set("flux", flux);
+    //
+    // ⚠️ ON REPART DE L'ADRESSE VIVANTE, et on ne touche qu'a `pas`. La
+    // requete etait reconstruite a partir des seuls parametres connus ici :
+    // `?devise=` disparaissait a chaque changement de pas — un rechargement
+    // repartait alors sur une autre devise que celle affichee — et le flux
+    // ecrit etait celui du rendu serveur, donc perime des que le panneau
+    // voisin en changeait sans naviguer.
+    const query = new URLSearchParams(window.location.search);
     query.set("pas", next);
     window.history.replaceState(null, "", `${window.location.pathname}?${query}`);
   }

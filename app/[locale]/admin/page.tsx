@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import {
   ActivityIcon,
-  ArrowRightIcon,
   AwardIcon,
   BadgeCheckIcon,
   BellRingIcon,
@@ -24,7 +23,6 @@ import {
   UsersIcon,
   WalletIcon,
   PieChartIcon,
-  TrendingUpIcon,
 } from "lucide-react";
 
 import { BreakdownMeter, type BreakdownRow } from "@/components/admin/breakdown-meter";
@@ -35,9 +33,9 @@ import { firstAccessiblePath } from "@/components/admin/nav-items";
 import { PageHeader } from "@/components/admin/page-header";
 import { PlanPrice } from "@/components/admin/plan-price";
 import { Panel } from "@/components/admin/panel";
+import { FluxPanel, type Flux, type FluxRow } from "@/components/admin/flux-panel";
 import { RevenueChart, type RevenueRow } from "@/components/admin/revenue-chart";
 import { SignupPanel } from "@/components/admin/signup-panel";
-import { MiniMetric } from "@/components/admin/mini-metric";
 import { StatCard } from "@/components/admin/stat-card";
 import { getDashboard } from "@/lib/queries/dashboard";
 import { currencyTotals, monthlySeries } from "@/lib/queries/dashboard-revenue";
@@ -236,30 +234,29 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
     ? series.filter((row) => (row.currency ?? "") === activeCurrency.currency)
     : series;
 
-  // Le filtre de flux ne masque pas des barres : il retire la serie ecartee du
-  // total comme du graphique, pour que le chiffre affiche corresponde a ce
-  // qu'on voit.
-  const chartRows: RevenueRow[] = currencySeries.map((row) => ({
-    bucket: row.bucket,
-    abonnement: flux === "scout_days" ? 0 : row.abonnement,
-    scout_day: flux === "abonnements" ? 0 : row.scoutDay,
-  }));
-  const chartTotal = chartRows.reduce((acc, row) => acc + row.abonnement + row.scout_day, 0);
-
   /**
-   * ⚠️ LE NUMERATEUR ET LE DENOMINATEUR DU PANIER MOYEN SORTENT DE LA MEME
-   * FENETRE ET DU MEME FILTRE. Ils n'en sortaient pas : le montant etait
-   * filtre sur la periode, le nombre de transactions etait compte sur TOUT
-   * l'historique. Le panier moyen etait donc mecaniquement sous-estime, et
-   * d'autant plus que la periode etait courte.
+   * ⚠️ LE FILTRE DE FLUX EST CALCULE POUR LES TROIS ONGLETS, PAS POUR UN
+   * SEUL. Il ne masque pas des barres : il retire la serie ecartee du total
+   * comme du graphique, pour que le chiffre affiche corresponde a ce qu'on
+   * voit. Les trois jeux sont rendus d'avance et `FluxPanel` choisit lequel
+   * montrer — changer d'onglet ne demande alors plus rien a la base (cf.
+   * l'en-tete de `components/admin/flux-panel.tsx`).
    */
-  const chartTransactions = currencySeries.reduce(
-    (acc, row) =>
-      acc +
-      (flux === "scout_days" ? 0 : row.abonnementTx) +
-      (flux === "abonnements" ? 0 : row.scoutDayTx),
-    0,
-  );
+  const fluxChartRows = (selected: Flux): RevenueRow[] =>
+    currencySeries.map((row) => ({
+      bucket: row.bucket,
+      abonnement: selected === "scout_days" ? 0 : row.abonnement,
+      scout_day: selected === "abonnements" ? 0 : row.scoutDay,
+    }));
+  // Les memes lignes, telles quelles : le panneau refait ses additions dans
+  // le navigateur a chaque changement d'onglet.
+  const fluxSeries: FluxRow[] = currencySeries.map((row) => ({
+    bucket: row.bucket,
+    abonnement: row.abonnement,
+    scoutDay: row.scoutDay,
+    abonnementTx: row.abonnementTx,
+    scoutDayTx: row.scoutDayTx,
+  }));
 
   // Le total de la tuile « Revenus encaisses » ignore le filtre de flux — la
   // tuile n'est pas dans le panneau qui le porte — mais vient bien de la meme
@@ -387,13 +384,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
       href: href("/admin/scout-days?statut=en_attente_validation"),
     },
   ].filter((task) => access.permissions.includes(task.permission));
-
-  /** Onglets du panneau financier : libelle, et type de paiement filtre. */
-  const fluxTabs = [
-    { value: "tous", label: d.fluxAll },
-    { value: "scout_days", label: d.fluxScoutDays },
-    { value: "abonnements", label: d.fluxSubscriptions },
-  ] as const;
 
   /**
    * L'etat des comptes joueurs. Ce sont les membres reels de
@@ -726,140 +716,38 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
       {/* Bloc analytique principal : flux financiers a gauche, repartition des
           comptes a droite. */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <Panel className="flex flex-col p-4 lg:col-span-8">
-          <div className="flex flex-col justify-between gap-3 pb-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="flex items-center gap-2 font-heading text-base font-bold">
-                <TrendingUpIcon className="size-4 text-brand" />
-                {d.fluxTitle}
-              </h2>
-              {/* La periode mesuree est ecrite ici, une fois, au-dessus des
-                  trois mesures et du graphique qu'elle gouverne. */}
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {d.fluxDesc} <span className="text-foreground">{revenueSpan}</span>
-              </p>
-            </div>
-            <div className="-mx-1 flex shrink-0 items-center gap-0.5 self-start overflow-x-auto rounded-lg bg-accent p-0.5 px-1 sm:mx-0 sm:self-auto sm:px-0.5">
-              {fluxTabs.map((tab) => (
-                <Link
-                  key={tab.value}
-                  // ⚠️ `i18n.path()` SEUL. `href()` est `localePath(locale, …)`
-                  // et `i18n.path()` vaut `localePath(locale, stripLocale(…))` :
-                  // les enchainer prefixait deux fois, et l'onglet menait a
-                  // `/en/en/admin?flux=…`. Invisible en francais, ou
-                  // `localePath` ne prefixe rien — cassé en anglais et en arabe.
-                  // Le pas des inscriptions voyage avec : changer de flux
-                  // ne doit pas remettre le graphique voisin a son pas par
-                  // defaut.
-                  href={i18n.path(
-                    `/admin?periode=${period}${tab.value === "tous" ? "" : `&flux=${tab.value}`}&pas=${signupStep}${currencyLabel ? `&devise=${currencyLabel}` : ""}`,
-                  )}
-                  className={cn(
-                    "micro-label inline-flex min-h-9 shrink-0 items-center gap-1 rounded px-2.5 py-1 transition-colors sm:min-h-0",
-                    flux === tab.value
-                      ? "bg-muted font-bold text-brand"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {tab.label}
-                  {/* La page relit la base a chaque clic : sans indicateur,
-                      l'onglet semblait ne pas reagir jusqu'a la reponse. */}
-                  <LinkPendingIcon className="size-3" />
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {/* ⚠️ UNE BARRE EMPILEE NE PEUT REPRESENTER QU'UNE SEULE UNITE :
-              le graphique est cadre sur une devise, et ces pastilles disent
-              laquelle. Elles n'apparaissent que si le projet encaisse dans
-              plusieurs devises — ce qui, pour un projet a devise unique, ne
-              change rien a l'ecran. Des liens, comme les onglets de flux
-              juste au-dessus : meme panneau, meme mecanique. */}
-          {currencies.length > 1 ? (
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="micro-label text-muted-foreground">{d.revenueCurrency}</span>
-              {currencies.map((entry) => (
-                <Link
-                  key={entry.currency || "inconnue"}
-                  href={i18n.path(
-                    `/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${signupStep}&devise=${entry.currency}`,
-                  )}
-                  aria-current={
-                    entry.currency === activeCurrency?.currency ? "page" : undefined
-                  }
-                  className={cn(
-                    "micro-label inline-flex items-center gap-1 rounded px-2 py-1 transition-colors",
-                    entry.currency === activeCurrency?.currency
-                      ? "bg-muted font-bold text-brand"
-                      : "bg-accent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {entry.currency || d.revenueCurrencyUnknown}
-                  <LinkPendingIcon className="size-3" />
-                </Link>
-              ))}
-            </div>
-          ) : null}
-
-          {/* Trois mesures avant la courbe. Elles suivent le filtre de flux :
-              le « revenu brut » affiche est celui des barres visibles. */}
-          <div className="grid grid-cols-3 gap-2 rounded-lg bg-background/60 p-3 sm:gap-3">
-            <MiniMetric
-              label={d.grossRevenue}
-              value={formatAmount(chartTotal, currencyLabel)}
-              hint={revenueSpan}
-            />
-            {/* ⚠️ Montant ET nombre de transactions sortent de `chartTransactions`
-                / `chartTotal` : meme fenetre, meme filtre de flux. Le montant
-                etait filtre et le compte ne l'etait pas, ce qui sous-estimait
-                le panier d'autant plus que la periode etait courte. */}
-            <MiniMetric
-              label={d.averageBasket}
-              value={
-                chartTransactions
-                  ? formatAmount(chartTotal / chartTransactions, currencyLabel)
-                  : "—"
-              }
-              hint={fill(d.basketHint, { count: formatNumber(chartTransactions) })}
-            />
-            <MiniMetric
-              label={d.successRate}
-              value={
-                paymentsTotal
-                  ? `${Math.round((paymentsSucceeded / paymentsTotal) * 100)} %`
-                  : "—"
-              }
-              // Sans la fonction, ce taux reste celui de tout l'historique :
-              // le libelle le dit plutot que de le laisser passer pour un
-              // chiffre de periode.
-              hint={fill(periodRevenue ? d.successHint : d.successHintAll, {
-                ok: formatNumber(paymentsSucceeded),
-                total: formatNumber(paymentsTotal),
-              })}
-              tone="brand"
-            />
-          </div>
-
-          <div className="mt-3 flex-1 overflow-hidden rounded-lg bg-background">
-            <RevenueChart
-              rows={chartRows}
-              granularity={granularity}
-              currency={currencyLabel}
-            />
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-xs text-muted-foreground">{d.fluxFootnote}</span>
-            <Link
-              href={href("/admin/finances/paiements")}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
-            >
-              {d.paymentJournal}
-              <ArrowRightIcon className="size-4" />
-            </Link>
-          </div>
-        </Panel>
+        {/* ⚠️ LE SELECTEUR DE FLUX NE NAVIGUE PLUS. Ses trois onglets
+            etaient des liens : un clic re-rendait le tableau de bord entier
+            cote serveur — environ deux secondes de reseau — pour retirer une
+            serie d'un total deja calcule. Meme exception, et meme raison, que
+            `SignupPanel` : tout ce que le filtre demande est deja a l'ecran,
+            l'URL suit par `history.replaceState`. Les trois graphiques sont
+            rendus ici, au serveur ; le client choisit celui qu'il montre. */}
+        <FluxPanel
+          series={fluxSeries}
+          initialFlux={flux}
+          currencyLabel={currencyLabel}
+          currencies={currencies.map((entry) => ({
+            code: entry.currency,
+            label: entry.currency || d.revenueCurrencyUnknown,
+            href: i18n.path(
+              `/admin?periode=${period}${flux === "tous" ? "" : `&flux=${flux}`}&pas=${signupStep}&devise=${entry.currency}`,
+            ),
+            active: entry.currency === activeCurrency?.currency,
+          }))}
+          charts={{
+            tous: <RevenueChart rows={fluxChartRows("tous")} granularity={granularity} currency={currencyLabel} />,
+            scout_days: <RevenueChart rows={fluxChartRows("scout_days")} granularity={granularity} currency={currencyLabel} />,
+            abonnements: <RevenueChart rows={fluxChartRows("abonnements")} granularity={granularity} currency={currencyLabel} />,
+          }}
+          revenueSpan={revenueSpan}
+          success={{
+            succeeded: paymentsSucceeded,
+            total: paymentsTotal,
+            periodScoped: Boolean(periodRevenue),
+          }}
+          journalHref={href("/admin/finances/paiements")}
+        />
 
         <Panel className="flex flex-col justify-between p-4 lg:col-span-4">
           <div>
@@ -928,7 +816,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/[local
         single={signups}
         initialStep={signupStep}
         period={period}
-        flux={flux}
         directoryHref={href("/admin/utilisateurs")}
         stepHrefs={signupStepHrefs}
       />

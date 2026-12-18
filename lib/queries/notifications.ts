@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { fetchProfilesByIds } from "@/lib/queries/profiles";
 import { orLikeTerm } from "@/lib/queries/search-term";
 import { createClient } from "@/lib/supabase/server";
@@ -57,7 +59,12 @@ const UNAVAILABLE = (reason: ChannelState["reason"]): ChannelState => ({
  * `canChoose` vient de l'appelant : le choix des canaux est un geste de super
  * administrateur, comme la validation d'un Scout Day ou d'une publication.
  */
-export async function fetchChannelStates(canChoose: boolean): Promise<{
+/**
+ * ⚠️ `cache()` (React) : l'ecran des notifications la lit depuis deux
+ * frontieres — le composeur et les notes de bas d'ecran. Sans memo par
+ * requete, decouper la page en aurait fait un aller-retour de plus.
+ */
+export const fetchChannelStates = cache(async function fetchChannelStates(canChoose: boolean): Promise<{
   email: ChannelState;
 }> {
   const supabase = await createClient();
@@ -93,7 +100,7 @@ export async function fetchChannelStates(canChoose: boolean): Promise<{
         : UNAVAILABLE("permission");
 
   return { email };
-}
+});
 
 /**
  * Combien de comptes ont un appareil joignable.
@@ -206,7 +213,11 @@ export async function fetchCampaignJournal(params: {
  * sur les campagnes affichees » changeait de valeur en tournant la page et en
  * posant un filtre — un indicateur ne peut pas dependre de la pagination.
  */
-export async function fetchCampaignMetrics() {
+/**
+ * ⚠️ `cache()` (React) : lue par la pastille de la tete de page ET par les
+ * quatre mesures, qui sont deux frontieres distinctes.
+ */
+export const fetchCampaignMetrics = cache(async function fetchCampaignMetrics() {
   const supabase = await createClient();
   const since = new Date();
   since.setDate(since.getDate() - 30);
@@ -240,7 +251,7 @@ export async function fetchCampaignMetrics() {
     failedTotal: failed.count ?? 0,
     total: total.count ?? 0,
   };
-}
+});
 
 /**
  * De quoi composer : la volumetrie de chaque segment, les cibles nominatives
@@ -250,7 +261,11 @@ export async function fetchCampaignMetrics() {
  * `admin_broadcast_notification` — comptes actifs uniquement — sans quoi le
  * chiffre affiche avant l'envoi ne serait pas celui qui part.
  */
-export async function fetchBroadcastAudience() {
+/**
+ * ⚠️ `cache()` (React) : le composeur en tire ses audiences, le journal les
+ * noms des Scout Days cibles. Deux frontieres, une seule lecture.
+ */
+export const fetchBroadcastAudience = cache(async function fetchBroadcastAudience() {
   const supabase = await createClient();
 
   // ⚠️ Les comptes ne sont plus charges ici. Le composeur en portait jusqu'a
@@ -292,4 +307,4 @@ export async function fetchBroadcastAudience() {
     },
     activeAccounts: activeAccounts.count ?? 0,
   };
-}
+});

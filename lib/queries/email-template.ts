@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { resolveEmailCopy, type EmailTemplateRow, type ResolvedEmailCopy } from "@/emails/copy";
 import { DEFAULT_BLOCKS, normalizeBlocks, type EmailBlock } from "@/lib/email/blocks";
 import { SITE_URL } from "@/lib/email/campaign";
@@ -65,7 +67,12 @@ export type EmailTemplateCatalogue = {
   available: boolean;
 };
 
-export async function fetchEmailTemplates(): Promise<EmailTemplateCatalogue> {
+/**
+ * ⚠️ `cache()` (React) : le composeur propose les modeles, le journal nomme
+ * celui qui a servi. Deux frontieres de l'ecran des notifications, une seule
+ * lecture.
+ */
+export const fetchEmailTemplates = cache(async function fetchEmailTemplates(): Promise<EmailTemplateCatalogue> {
   const supabase = await createClient();
 
   const [catalogue, texts] = await Promise.all([
@@ -104,7 +111,7 @@ export async function fetchEmailTemplates(): Promise<EmailTemplateCatalogue> {
   }
 
   return { templates, details, available: true };
-}
+});
 
 export async function fetchEmailTemplate(id: string): Promise<EmailTemplateDetail | null> {
   const supabase = await createClient();
