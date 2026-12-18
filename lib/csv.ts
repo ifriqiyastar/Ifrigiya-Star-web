@@ -14,11 +14,13 @@
  *
  * ⚠️ ET CETTE PHRASE DOIT RESTER VRAIE. Elle renvoie aux filtres de l'ecran
  * pour obtenir le reste — ce qui suppose deux choses : que l'ecran ait des
- * filtres, et que l'export les lise. L'export des paiements ne lisait aucun
- * parametre d'URL (repare : `lib/queries/payments.ts` porte les filtres des
- * deux cotes), et celui des evaluations sort d'un ecran qui n'en a pas, d'ou
- * sa phrase a lui. Un avertissement qui conseille un geste sans effet vaut a
- * peine mieux que pas d'avertissement du tout.
+ * filtres, et que l'export les lise. Deux exports manquaient a l'appel :
+ * celui des paiements ne lisait aucun parametre d'URL
+ * (`lib/queries/payments.ts` porte desormais les filtres des deux cotes), et
+ * celui des evaluations sortait d'un ecran qui n'avait aucun filtre — il en a
+ * maintenant (joueur, evenement, visibilite), et son fichier les reprend. Un
+ * avertissement qui conseille un geste sans effet vaut a peine mieux que pas
+ * d'avertissement du tout.
  *
  * Ce module n'importe rien : il est appele depuis des Route Handlers, et la
  * phrase d'avertissement lui est passee deja traduite.

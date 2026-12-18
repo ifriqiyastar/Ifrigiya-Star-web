@@ -1,10 +1,10 @@
+import type { NextRequest } from "next/server";
+
 import { requirePermission } from "@/lib/auth";
 import { csvCell, csvDocument, csvResponse } from "@/lib/csv";
 import { EVALUATION_AXES, LEGACY_EVALUATION_AXES } from "@/lib/evaluation-axes";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
-import { fetchProfilesByIds } from "@/lib/queries/profiles";
-import { EMPTY_ID } from "@/lib/queries/validations-shared";
-import { createClient } from "@/lib/supabase/server";
+import { evaluationFilters, fetchEvaluationList } from "@/lib/queries/evaluations";
 
 /**
  * Les rapports de scouting en CSV. Le dernier ecran de liste qui n'avait pas
@@ -43,52 +43,29 @@ const COLUMNS = [
 /** Deux mille rapports : au-dela, c'est une extraction SQL qu'il faut. */
 const EXPORT_LIMIT = 2_000;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   await requirePermission("evaluations.manage");
   const i18n = await getRequestAdminI18n();
-  const supabase = await createClient();
 
-  const { data, error, count } = await supabase
-    .from("scout_evaluations")
-    .select("*", { count: "exact" })
-    .order("created_at", { ascending: false })
-    .limit(EXPORT_LIMIT);
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-
-  const rows = (data ?? []) as Record<string, unknown>[];
-  const registrationIds = rows.map((row) => String(row.registration_id ?? ""));
-  const evaluatorIds = rows.map((row) => String(row.evaluator_id ?? ""));
-
-  // Inscriptions et evaluateurs : une requete par table, jamais une par ligne.
-  const [{ data: registrations }, { data: evaluators }] = await Promise.all([
-    supabase
-      .from("scout_day_registrations")
-      .select("id, player_id, scout_day_id")
-      .in("id", registrationIds.length ? registrationIds : [EMPTY_ID]),
-    supabase
-      .from("professional_profiles")
-      .select("id, contact_full_name, organization_name")
-      .in("id", evaluatorIds.length ? evaluatorIds : [EMPTY_ID]),
-  ]);
-
-  const registrationById = new Map(
-    (registrations ?? []).map((row) => [row.id as string, row]),
+  // ⚠️ LES MEMES FILTRES QUE L'ECRAN, par la meme fonction : joueur,
+  // evenement, visibilite. Cet ecran n'en avait aucun — sa phrase de
+  // troncature renvoyait donc a des filtres inexistants.
+  const filters = evaluationFilters((key) => request.nextUrl.searchParams.get(key));
+  const list = await fetchEvaluationList(
+    filters.q,
+    filters.evenement,
+    filters.visibilite,
+    1,
+    EXPORT_LIMIT,
   );
-  const scoutDayIds = [
-    ...new Set((registrations ?? []).map((row) => row.scout_day_id as string).filter(Boolean)),
-  ];
-  const [{ data: scoutDays }, players] = await Promise.all([
-    supabase
-      .from("scout_days")
-      .select("id, title")
-      .in("id", scoutDayIds.length ? scoutDayIds : [EMPTY_ID]),
-    fetchProfilesByIds(
-      (registrations ?? []).map((row) => row.player_id as string),
-      { signAvatars: false },
-    ),
-  ]);
-  const titleById = new Map((scoutDays ?? []).map((row) => [row.id as string, row.title as string]));
-  const evaluatorById = new Map((evaluators ?? []).map((row) => [row.id as string, row]));
+  if (list.error) return Response.json({ error: list.error.message }, { status: 500 });
+
+  const rows = list.rows;
+  const registrationById = list.registrationById;
+  const titleById = list.titleById;
+  const evaluatorById = list.evaluatorById;
+  const players = list.players;
+  const count = list.count;
 
   const total = count ?? rows.length;
   return csvResponse(
@@ -115,15 +92,10 @@ export async function GET() {
           csvCell(row.created_at),
         ];
       }),
-      // ⚠️ PAS LA PHRASE DES AUTRES EXPORTS. Les six autres renvoient le
-      // lecteur aux filtres de l'ecran pour obtenir ce que le plafond laisse
-      // dehors ; l'ecran des evaluations n'en a aucun, et ce conseil-la ne
-      // pouvait donc pas etre suivi. Celle-ci dit ce qui est dans le fichier
-      // — les plus recents — et pourquoi il n'y a rien a affiner.
       notice:
         total > rows.length
           ? i18n.t(
-              "Export limite aux {limite} rapports les plus recents sur {total}. Cet ecran n'a pas de filtre : les plus anciens ne sont pas dans ce fichier.",
+              "Export limite aux {limite} premieres lignes sur {total}. Affinez les filtres de l'ecran pour obtenir le reste.",
               { limite: i18n.format.formatNumber(rows.length), total: i18n.format.formatNumber(total) },
             )
           : null,

@@ -2208,7 +2208,6 @@
     "Aucune ligne modifiee : le journal de la campagne n'a pas ete mis a jour.": "No records changed: the campaign journal was not updated.",
     "Aucune ligne modifiee : le retrait n'a pas ete applique.": "No records changed: the removal was not applied.",
     "Export limite aux {limite} premieres lignes sur {total}. Affinez les filtres de l'ecran pour obtenir le reste.": "Export limited to the first {limite} rows out of {total}. Narrow the screen's filters to get the rest.",
-    "Export limite aux {limite} rapports les plus recents sur {total}. Cet ecran n'a pas de filtre : les plus anciens ne sont pas dans ce fichier.": "Export limited to the {limite} most recent reports out of {total}. This screen has no filters: older ones are not in this file.",
     "Saisissez les observations terrain, notez les six axes du joueur et pilotez la publication des rapports depuis un espace unique.": "Record field observations, score the player's six axes and manage report publication from a single place.",
     "Ce qui a ete signale, sans quitter la file. Les gestes de decision restent dans le dossier.": "What was reported, without leaving the queue. Decisions stay in the case file.",
     "Historique": "History",
@@ -2293,7 +2292,8 @@
     "Montants presentes en {currency}, aux taux du jour.": "Amounts shown in {currency}, at today's rates.",
     "Montants convertis en {currency}{date}.": "Amounts converted into {currency}{date}.",
     ", taux du {date}": ", rate of {date}",
-    "Non converti faute de taux : {list}. Ces paiements ne sont pas comptes.": "Not converted, no rate available: {list}. Those payments are not counted."
+    "Non converti faute de taux : {list}. Ces paiements ne sont pas comptes.": "Not converted, no rate available: {list}. Those payments are not counted.",
+    "Nom ou email du joueur…": "Player name or e-mail…"
   },
   "validations": {
     "metaTitle": "Validations",
