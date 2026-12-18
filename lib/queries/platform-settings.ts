@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { CurrencyConversion, ExchangeRates } from "@/lib/currency-conversion";
 import { ratesFromFeed, type RateFeed } from "@/lib/currency-rates";
-import { RATE_FEED_URL } from "@/lib/currency-feed";
+import { RATE_FEED_TIMEOUT_MS, RATE_FEED_URL } from "@/lib/currency-feed";
 
 /**
  * Le preavis minimum, en jours, entre le depot d'un Scout Day par son
@@ -139,6 +139,11 @@ async function fetchLiveRates(target: string) {
       // Un barème quotidien : une heure de cache partage suffit, et evite
       // d'appeler le fournisseur a chaque rendu de chaque ecran.
       next: { revalidate: 3600 },
+      // ⚠️ ET UN DELAI MAXIMUM. `fetch` n'en pose aucun : un fournisseur qui
+      // accepte la connexion puis se tait tenait l'ecran des finances
+      // indefiniment, cette lecture etant sur le chemin du rendu. L'abandon
+      // leve, et le `catch` ci-dessous rend `null` — donc les taux stockes.
+      signal: AbortSignal.timeout(RATE_FEED_TIMEOUT_MS),
     });
     if (!response.ok) return null;
     const feed = (await response.json()) as RateFeed;

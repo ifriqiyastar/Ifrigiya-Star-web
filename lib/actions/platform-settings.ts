@@ -7,7 +7,7 @@ import { logAdminAction, requirePermission } from "@/lib/auth";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
 import { parseRates } from "@/lib/currency-conversion";
 import { ratesFromFeed, roundRates, type RateFeed } from "@/lib/currency-rates";
-import { RATE_FEED_URL } from "@/lib/currency-feed";
+import { RATE_FEED_REFRESH_TIMEOUT_MS, RATE_FEED_URL } from "@/lib/currency-feed";
 import { SCOUT_DAY_NOTICE_MAX, SCOUT_DAY_NOTICE_MIN } from "@/lib/platform-settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -208,6 +208,10 @@ async function fetchRatesFor(
     // frais.
     const response = await fetch(`${RATE_FEED_URL}${encodeURIComponent(target)}`, {
       cache: "no-store",
+      // Un releve demande a la main peut attendre plus longtemps qu'un
+      // affichage, mais pas indefiniment : sans delai, le formulaire reste
+      // en cours d'envoi tant que le fournisseur ne repond pas.
+      signal: AbortSignal.timeout(RATE_FEED_REFRESH_TIMEOUT_MS),
     });
     if (response.ok) feed = (await response.json()) as RateFeed;
   } catch {
