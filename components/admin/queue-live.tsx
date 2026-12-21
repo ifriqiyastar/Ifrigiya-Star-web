@@ -48,6 +48,15 @@ const QUEUE_TABLES = [
   // rien, et la file garde la latence du sondage.
   "scout_day_registrations",
   "payments",
+  // ⚠️ 0140 — les demandes de contact. Meme cas que les deux lignes
+  // ci-dessus, en plus sensible : l'evenement vient de l'application mobile
+  // (un recruteur touche « Demander a contacter »), et tant que la demande
+  // n'est pas tranchee **deux personnes ne peuvent pas se parler**. Dix
+  // secondes de sondage ne sont pas dramatiques, mais la file ne doit pas
+  // rester invisible parce que personne n'a recharge l'ecran.
+  // `202612210001_queue_contact_requests.sql` publie la table ; sans elle
+  // l'abonnement reussit et ne livre rien.
+  "contact_requests",
 ] as const;
 
 export type QueueSnapshot = { tasks: AdminTask[]; badges: NavBadges };

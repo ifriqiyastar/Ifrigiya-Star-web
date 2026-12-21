@@ -329,3 +329,74 @@ and probably wants a multi-column pass — but the right number of columns
 depends on what the dossier actually holds for a real player, which cannot be
 seen without an admin session. Left alone rather than guessed at.
 
+
+---
+
+## La file des demandes de contact (migration mobile `0140`, 2026-12-21)
+
+**Décision client.** Un professionnel ne peut plus écrire à un joueur de sa propre initiative. Il
+dépose une demande depuis l'application ; l'administration la voit ici **avec les deux profils**,
+et seule une acceptation ouvre la messagerie entre ces deux comptes.
+
+| Pièce | Où |
+|---|---|
+| Écran | `app/[locale]/admin/validations/contacts/page.tsx` |
+| Action | `lib/actions/contact-requests.ts` → RPC `admin_review_contact_request` |
+| File / pastille | `lib/queries/admin-queue.ts` (`contacts`), `components/admin/nav-items.ts` |
+| Entrée de rail | **premier niveau**, sous « Validations » — pas dans ses enfants (voir ci-dessous) |
+| Comptage + temps réel | `supabase/migrations/202612210001_queue_contact_requests.sql` |
+| Contrats | `tests/contact-requests.test.cjs` (6 tests, éprouvés par mutation) |
+
+### ⚠️⚠️ Pourquoi l'entrée est au PREMIER NIVEAU du rail
+
+Elle a vécu une heure comme cinquième enfant du groupe « Validations », et elle était
+**invisible**. `components/nav-main.tsx` n'ouvre un groupe que si la route courante commence par
+son `href` : la file ne se montrait donc qu'à quelqu'un **déjà** dans « Validations » —
+c'est-à-dire à personne, puisque c'est justement le rail qui doit y mener. Le client l'a signalé
+en une phrase : « where is it in the ui, i can't find it ».
+
+Deux conséquences à ne pas défaire :
+
+* l'entrée porte une `permission` (`verifications.review`), ce qui est le marqueur d'un item de
+  premier niveau — les enfants n'en portent pas. `tests/contact-requests.test.cjs` le vérifie, et
+  la mutation « redescendre dans les enfants » le fait tomber ;
+* la pastille du groupe « Validations » **ne compte plus** `contacts` : un groupe qui ne contient
+  plus la file imprimerait son chiffre une seconde fois, à un endroit qui ne mène nulle part.
+
+### ⚠️ Ce qui distingue cette file des deux autres
+
+**Elle bloque quelqu'un.** Un justificatif non examiné ne gêne personne : le compte est actif
+depuis `0137`. Ici, tant que la demande dort, deux personnes ne peuvent pas se parler — et le
+recruteur **a payé son abonnement pour cela**. Le délai de traitement est une promesse
+commerciale, pas seulement du confort.
+
+### ⚠️ Trois pièges, dont deux déjà payés
+
+1. **Le statut accepté s'écrit `accepte`, pas `valide`.** C'est le piège que
+   `lib/queries/validations-shared.ts` documente déjà deux fois : PostgREST n'a rien à redire à
+   un statut qui n'existe pas, il ne trouve simplement aucune ligne. La file serait **vide sans
+   erreur**. D'où le troisième `ValidationScope`, `"contact"`.
+2. **On n'écrit jamais dans `contact_requests` directement.** La RLS de `0140` n'ouvre que le
+   SELECT à `authenticated` — mais surtout, un UPDATE direct perdrait `reviewed_by`,
+   `reviewed_at` et la notification au demandeur, c'est-à-dire la différence entre
+   « l'administration a accepté » et « quelqu'un a écrit accepté ». Même arbitrage que
+   `record_guardian_consent()` (0134).
+3. **`202612210001` remplace `admin_queue_counts()` EN ENTIER.** C'est la seule façon d'y ajouter
+   une file, et c'est aussi la façon d'en perdre une sans s'en apercevoir : côté application, une
+   clé absente fait simplement retomber sur le comptage requête par requête — qui compte juste,
+   et coûte dix allers-retours sur l'écran le plus souvent ouvert. La migration le contrôle
+   elle-même, et `tests/contact-requests.test.cjs` relit les treize clés.
+
+### Ce qui rend ce canal défendable, et ce n'est pas cet écran
+
+C'est **`0132`** : aucune messagerie directe professionnel ↔ joueur mineur, dans les deux sens.
+La base refuse la demande avant qu'elle n'arrive ici (`minor_recipient`). Ne jamais chercher à
+« débloquer » un tel cas depuis le back-office : il n'y a rien à débloquer, la porte est fermée
+en amont. L'âge est néanmoins affiché dans le dossier, **en pastille rouge** — une règle qu'on ne
+voit jamais s'appliquer finit par ne plus être crue, et une ligne de mineur ici voudrait dire que
+la garde a sauté.
+
+### Ce qui n'a PAS été fait
+
+La table n'est pas purgée de ses refus : ils sont la trace de la décision. L'unicité de `0140`
+est **partielle**, pour qu'un refus n'enferme personne — la paire peut redemander.

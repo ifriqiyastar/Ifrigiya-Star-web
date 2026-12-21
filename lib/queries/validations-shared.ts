@@ -18,11 +18,18 @@ export const PAGE_SIZE = 8;
  * vide sans erreur — PostgREST n'a rien a redire a un statut qui n'existe
  * pas, il ne trouve simplement aucune ligne.
  */
-export type ValidationScope = "profile" | "document";
+export type ValidationScope = "profile" | "document" | "contact";
 
 export const VALIDATION_PENDING = {
   profile: "en_attente_validation",
   document: "en_attente",
+  // 0140 — les demandes de contact. ⚠️ Leur statut accepte s'ecrit
+  // **`accepte`**, pas `valide` : c'est une demande qu'on accepte, pas un
+  // dossier qu'on valide. Les confondre rend une file vide sans erreur —
+  // PostgREST n'a rien a redire a un statut qui n'existe pas, il ne trouve
+  // simplement aucune ligne. C'est exactement le piege decrit ci-dessus,
+  // reedite une troisieme fois.
+  contact: "en_attente",
 } as const;
 
 /**
@@ -76,7 +83,9 @@ export function validationStatus(scope: ValidationScope, etat?: string, fallback
   const allowed: readonly string[] =
     scope === "profile"
       ? ["en_attente_validation", "valide", "refuse", "incomplet", "suspendu"]
-      : ["en_attente", "valide", "refuse"];
+      : scope === "contact"
+        ? ["en_attente", "accepte", "refuse"]
+        : ["en_attente", "valide", "refuse"];
   if (etat && allowed.includes(etat)) return etat;
   // ⚠️ `fallback` existe pour UNE file, celle des joueurs — voir la note sur
   // `0136` ci-dessus. Il reste contraint aux memes valeurs : un appelant qui

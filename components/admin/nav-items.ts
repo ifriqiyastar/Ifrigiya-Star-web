@@ -10,6 +10,7 @@ import {
   FlagIcon,
   GavelIcon,
   IdCardIcon,
+  MailQuestionMarkIcon,
   ImagesIcon,
   LayoutDashboardIcon,
   MailIcon,
@@ -70,7 +71,35 @@ export const NAV_ITEMS = [
       { href: "/admin/validations/professionnels", key: "validationsPros", badge: undefined, icon: BriefcaseIcon },
       { href: "/admin/validations/justificatifs", key: "validationsDocuments", badge: "justificatifs" as const, icon: FileTextIcon },
       { href: "/admin/validations/identite", key: "validationsIdentity", badge: "identite" as const, icon: IdCardIcon },
+      /*
+       * ⚠️ « Demandes de contact » N'EST PAS ICI, et c'est delibere. Elle a
+       * vecu une heure comme cinquieme enfant de ce groupe : invisible.
+       * Un groupe ne se deplie que si la route courante commence par son
+       * `href` (`nav-main.tsx`), donc la file ne se montrait qu'a qui etait
+       * DEJA dans « Validations » — c'est-a-dire a personne, puisque c'est
+       * justement le rail qui doit y mener. Elle est passee au premier
+       * niveau, juste en dessous. Ne pas la redescendre ici.
+       */
     ],
+  },
+  {
+    /*
+     * §12 / migration mobile `0140` — LES DEMANDES DE CONTACT.
+     *
+     * ⚠️⚠️ AU PREMIER NIVEAU, ET C'EST LA SEULE FILE DE VALIDATION QUI Y
+     * SOIT. La raison n'est pas l'importance ressentie : c'est la seule file
+     * du back-office qui **bloque quelqu'un**. Un justificatif non examine ne
+     * gene personne — le compte est actif depuis `0137`. Ici, tant que la
+     * demande dort, deux personnes ne peuvent pas se parler, et le recruteur
+     * a paye son abonnement pour cela. Une file qui attend derriere un
+     * groupe replie se paie en support, pas en retard.
+     */
+    href: "/admin/validations/contacts",
+    key: "contactRequests",
+    icon: MailQuestionMarkIcon,
+    badge: "contacts" as const,
+    permission: "verifications.review" as AdminPermission,
+    section: "operations",
   },
   {
     href: "/admin/utilisateurs",
@@ -265,6 +294,7 @@ export type NavBadgeKey =
   | "validations"
   | "justificatifs"
   | "identite"
+  | "contacts"
   | "moderation"
   | "signalements"
   | "publications"

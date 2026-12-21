@@ -114,6 +114,31 @@ const QUEUES: QueueSpec[] = [
     permission: "verifications.review",
   },
   {
+    /*
+     * ⚠️⚠️ LA FILE QUI REMPLACE LA MESSAGERIE LIBRE — migration mobile `0140`
+     * (2026-12-21). Un recruteur ne peut plus ecrire a un joueur de sa propre
+     * initiative : il DEMANDE, l'administration voit les deux profils, et
+     * seule une demande acceptee ouvre le fil.
+     *
+     * ⚠️ **CELLE-CI BLOQUE QUELQU'UN QUI ATTEND, contrairement aux autres.**
+     * Un justificatif non examine ne gene personne — le compte est deja
+     * actif (`0137`). Ici, tant que la demande n'est pas tranchee, deux
+     * personnes ne peuvent pas se parler, et le recruteur a PAYE son
+     * abonnement pour cela. Une file qui dort se paie donc en support, pas
+     * seulement en retard.
+     *
+     * ⚠️ Rangee dans « Validations » et non dans « Moderation », parce que
+     * c'est un dossier qui ARRIVE et attend une decision d'acceptation —
+     * exactement la forme des deux files voisines — et parce que c'est la que
+     * l'administration regarde deja pour « ce qu'il y a a approuver ». La
+     * moderation, elle, instruit ce qui a MAL tourne.
+     */
+    key: "contacts",
+    section: "validations",
+    href: "/admin/validations/contacts",
+    permission: "verifications.review",
+  },
+  {
     key: "reports",
     section: "moderation",
     href: "/admin/moderation/signalements?statut=en_attente",
@@ -275,6 +300,7 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
   const [
     documents,
     identity,
+    contacts,
     reports,
     removals,
     posts,
@@ -286,6 +312,11 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
   ] = await Promise.all([
       supabase.from("professional_documents").select("id", head).eq("status", "en_attente"),
       supabase.from("identity_verifications").select("id", head).eq("status", "en_attente"),
+      // ⚠️ Tant que la migration mobile 0140 n'est pas appliquee, la table
+      // n'existe pas et PostgREST rend `42P01` : `count` vaut null, donc 0
+      // ci-dessous. La file disparait, elle ne casse pas la cloche — meme
+      // tolerance que pour `posts` plus bas.
+      supabase.from("contact_requests").select("id", head).eq("status", "en_attente"),
       supabase.from("reports").select("id", head).eq("status", "en_attente"),
       supabase.from("reports").select("id", head).eq("status", "a_valider"),
       // ⚠️ Tant que 0089 n'est pas appliquee, la colonne n'existe pas et
@@ -314,6 +345,7 @@ async function countQueuesOneByOne(): Promise<QueueCounts> {
   return {
     documents: documents.count ?? 0,
     identity: identity.count ?? 0,
+    contacts: contacts.count ?? 0,
     reports: reports.count ?? 0,
     removals: removals.count ?? 0,
     posts: posts.count ?? 0,
@@ -370,6 +402,10 @@ export async function fetchAdminQueue(
      * pour que le meme nombre ne soit pas imprime deux fois.
      */
     badges: {
+      // ⚠️ `contacts` N'EST PLUS DANS CE TOTAL depuis que la file a sa propre
+      // entree de rail, au premier niveau : le groupe « Validations » ne la
+      // contient plus, et l'y compter imprimerait le meme chiffre a deux
+      // endroits sans que le second mene nulle part.
       validations: counts.documents + counts.identity,
       // ⚠️ Meme correction que pour la moderation, et pour la meme raison
       // (signalee par le client) : un chiffre pose sur « Validations » dit
@@ -384,6 +420,10 @@ export async function fetchAdminQueue(
       // trancher.
       justificatifs: counts.documents,
       identite: counts.identity,
+      // 0140 — la file des demandes de contact porte sa propre pastille,
+      // comme ses deux voisines : un chiffre pose sur le groupe dit qu'il y a
+      // du travail, jamais lequel des ecrans le porte.
+      contacts: counts.contacts,
       moderation: counts.reports + counts.removals + counts.posts + counts.comments,
       signalements: counts.reports + counts.removals,
       publications: counts.posts,

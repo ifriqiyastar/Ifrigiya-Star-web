@@ -188,7 +188,14 @@ export async function ValidationFilter({
           { value: "incomplet", label: i18n.t("Incomplets") },
           { value: "suspendu", label: i18n.t("Suspendus") },
         ]
-      : [
+      : scope === "contact"
+        ? [
+            { value: "en_attente", label: i18n.t("En attente de validation") },
+            // ⚠️ `accepte`, pas `valide` — voir VALIDATION_PENDING.
+            { value: "accepte", label: i18n.t("Acceptees") },
+            { value: "refuse", label: i18n.t("Refuses") },
+          ]
+        : [
           { value: "en_attente", label: i18n.t("En attente de validation") },
           { value: "valide", label: i18n.t("Valides") },
           { value: "refuse", label: i18n.t("Refuses") },
