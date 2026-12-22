@@ -96,8 +96,19 @@ test('⚠️ le statut accepte s ecrit « accepte », jamais « valide »', () =
   // n'a rien a redire a un statut qui n'existe pas, il ne trouve simplement
   // aucune ligne. La file serait VIDE, sans erreur.
   const shared = read('lib/queries/validations-shared.ts');
-  assert.match(shared, /scope === "contact"\s*\?\s*\["en_attente",\s*"accepte",\s*"refuse"\]/,
+  // ⚠️ `accepte`, pas `valide`. ⚠️ Et « toutes » s'y ajoute depuis qu'on doit
+  // pouvoir voir l'ensemble (voir le test dédié plus bas) — ce n'est pas un
+  // statut de la table, c'est l'absence de filtre.
+  assert.match(shared, /scope === "contact"[\s\S]{0,600}"en_attente", "accepte", "refuse"/,
     'les statuts de la file « contact » ne sont plus ceux de contact_requests');
+  // ⚠️ On lit LE TABLEAU de la branche « contact », pas une fenêtre autour du
+  // `scope === "contact"` : une fenêtre large débordait sur la branche
+  // suivante — qui contient légitimement « valide » — et l'assertion tombait
+  // sur un fichier pourtant juste. Mesuré le 2026-12-21.
+  const contactArray = shared.match(/\?\s*\[("(?:en_attente|accepte|refuse|toutes)",?\s*)+\]/);
+  assert.ok(contactArray, 'le tableau de statuts de la file « contact » est introuvable');
+  assert.ok(!contactArray[0].includes('valide'),
+    'la file « contact » accepte « valide » : PostgREST ne trouvera aucune ligne, sans erreur');
   assert.match(shared, /contact:\s*"en_attente"/,
     'la file « contact » ne s\'ouvre plus sur ce qui attend');
 
@@ -165,4 +176,39 @@ test('les deux dictionnaires portent les libelles de la file', () => {
     assert.ok(dict.screens['Demandes de contact a trancher'],
       `${lang} : le titre de l'ecran manque`);
   }
+});
+
+test('⚠️ les demandes DEJA ACCEPTEES sont visibles et revocables depuis l ecran', () => {
+  // Demande client du 2026-12-21 : « old ones accepted should be in here ».
+  // L'ecran s'ouvrait sur « en attente » et il n'existait aucun moyen de voir
+  // l'ensemble — donc aucun moyen de savoir qui avait deja le droit de parler
+  // a qui, ni de le revoquer.
+  const page = read('app/[locale]/admin/validations/contacts/page.tsx');
+
+  // ⚠️⚠️ « toutes » N'EST PAS UN STATUT DE LA TABLE. Un `.eq("status",
+  // "toutes")` ne rendrait AUCUNE ligne — sans erreur — et l'ecran
+  // annoncerait « aucune demande » sur une file pleine.
+  assert.match(page, /if \(etat !== "toutes"\) query = query\.eq\("status", etat\)/,
+    'l\'etat « toutes » est passe a `.eq("status", ...)` : la file paraitra vide, sans erreur');
+
+  const shared = read('lib/queries/validations-shared.ts');
+  assert.match(shared, /"en_attente", "accepte", "refuse", "toutes"/,
+    'l\'etat « toutes » n\'est plus accepte : le filtre retombera sur « en attente »');
+  assert.match(read('components/admin/validations/pieces.tsx'), /value:\s*"toutes"/,
+    'le filtre ne propose plus « Toutes »');
+
+  // ⚠️⚠️ CE QUI DISTINGUE UNE VRAIE DECISION D'UNE AUTORISATION EN BLOC.
+  // La reprise du §6 de la migration mobile 0140 a accepte d'office toutes
+  // les paires deja en conversation : personne ne l'a decide, et
+  // `reviewed_by` y est NUL. Sans cette colonne, l'administration ne sait pas
+  // ce qu'elle a reellement autorise, donc ne sait pas quoi revoquer.
+  assert.match(page, /reviewed_by/,
+    'la requete ne lit plus reviewed_by : impossible de distinguer une decision d\'une autorisation en bloc');
+  assert.match(page, /row\.status === "accepte" && !row\.reviewed_by/,
+    'l\'ecran n\'affiche plus l\'origine d\'une acceptation : une autorisation en bloc passe pour une decision');
+
+  // Revoquer = refuser une demande deja acceptee. Le bouton doit donc rester
+  // propose sur elles.
+  assert.match(page, /row\.status === "refuse" \? null : \(/,
+    'le bouton « Refuser » n\'est plus propose sur une demande acceptee : on ne peut plus revoquer');
 });

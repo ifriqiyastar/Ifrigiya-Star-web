@@ -104,23 +104,30 @@ type ContactRequestRow = {
   review_note: string | null;
   created_at: string;
   reviewed_at: string | null;
+  reviewed_by: string | null;
 };
 
 async function ContactQueue({ page, etat }: { page: number; etat: string }) {
   const i18n = await getAdminI18n();
   const supabase = await createClient();
 
-  const { data, error, count } = await supabase
+  // ⚠️ « toutes » N'EST PAS UN STATUT DE LA TABLE : c'est l'absence de
+  // filtre. Un `.eq("status", "toutes")` ne rendrait aucune ligne — **sans
+  // erreur** — et l'ecran annoncerait « aucune demande » sur une file
+  // pleine. Meme piege que celui documente dans `validations-shared.ts`.
+  let query = supabase
     .from("contact_requests")
     .select(
-      "id, professional_id, player_id, requested_by, status, request_note, review_note, created_at, reviewed_at",
+      "id, professional_id, player_id, requested_by, status, request_note, review_note, created_at, reviewed_at, reviewed_by",
       { count: "exact" },
-    )
+    );
+  if (etat !== "toutes") query = query.eq("status", etat);
+
+  const { data, error, count } = await query
     // ⚠️ Les plus ANCIENNES d'abord : c'est une file d'attente, et celle-ci
     // fait patienter deux personnes. Les autres files du back-office lisent
     // « les plus recentes d'abord » parce qu'elles n'empechent rien.
     .order("created_at", { ascending: true })
-    .eq("status", etat)
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
 
   const rows = (data ?? []) as ContactRequestRow[];
@@ -153,7 +160,7 @@ async function ContactQueue({ page, etat }: { page: number; etat: string }) {
     <Panel>
       <PanelHeader
         title={i18n.t("Demandes en file")}
-        description={i18n.t("Accepter ouvre la messagerie entre ces deux comptes, dans les deux sens. Refuser n'enferme personne : une nouvelle demande reste possible.")}
+        description={i18n.t("Accepter ouvre la messagerie entre ces deux comptes, dans les deux sens. Refuser la coupe, y compris sur une demande deja acceptee : c'est ainsi qu'on revoque une autorisation.")}
       />
       {error ? <QueueError message={error.message} /> : null}
       {!rows.length && !error ? (
@@ -162,7 +169,9 @@ async function ContactQueue({ page, etat }: { page: number; etat: string }) {
           title={
             etat === "en_attente"
               ? i18n.t("Aucune demande en attente")
-              : i18n.t("Aucune demande dans cet etat")
+              : etat === "toutes"
+                ? i18n.t("Aucune demande de contact")
+                : i18n.t("Aucune demande dans cet etat")
           }
           description={
             etat === "en_attente"
@@ -177,6 +186,7 @@ async function ContactQueue({ page, etat }: { page: number; etat: string }) {
               <TableHead>{i18n.t("Professionnel")}</TableHead>
               <TableHead>{i18n.t("Joueur")}</TableHead>
               <TableHead>{i18n.t("A l'initiative")}</TableHead>
+              <TableHead>{i18n.t("Etat")}</TableHead>
               <TableHead className="max-lg:hidden">{i18n.t("Depose")}</TableHead>
               <TableHead className="text-right">{i18n.t("Actions")}</TableHead>
             </TableRow>
@@ -221,6 +231,26 @@ async function ContactQueue({ page, etat }: { page: number; etat: string }) {
                     <StatusPill tone={askedByPro ? "info" : "neutral"}>
                       {askedByPro ? i18n.t("Le professionnel") : i18n.t("Le joueur")}
                     </StatusPill>
+                  </TableCell>
+                  <TableCell>
+                    {/* ⚠️⚠️ CE QUI DISTINGUE UNE VRAIE DECISION D'UNE
+                        AUTORISATION EN BLOC, et c'est l'information la plus
+                        utile de cet ecran. La reprise du §6 de la migration
+                        mobile `0140` a accepte D'OFFICE toutes les paires qui
+                        avaient deja une conversation : personne ne l'a
+                        decide, et `reviewed_by` y est NUL. Sans cette
+                        colonne, l'administration ne peut pas savoir qui elle
+                        a reellement autorise — et ne sait donc pas quoi
+                        revoquer. */}
+                    {row.status === "accepte" && !row.reviewed_by ? (
+                      <StatusPill tone="warning">{i18n.t("Autorisee en bloc")}</StatusPill>
+                    ) : row.status === "accepte" ? (
+                      <StatusPill tone="success">{i18n.t("Acceptee")}</StatusPill>
+                    ) : row.status === "refuse" ? (
+                      <StatusPill tone="danger">{i18n.t("Refusee")}</StatusPill>
+                    ) : (
+                      <StatusPill tone="neutral">{i18n.t("En attente")}</StatusPill>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground max-lg:hidden">
                     {i18n.format.formatDateTime(row.created_at)}

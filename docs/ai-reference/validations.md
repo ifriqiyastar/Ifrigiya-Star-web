@@ -400,3 +400,29 @@ la garde a sauté.
 
 La table n'est pas purgée de ses refus : ils sont la trace de la décision. L'unicité de `0140`
 est **partielle**, pour qu'un refus n'enferme personne — la paire peut redemander.
+
+### Voir — et révoquer — ce qui est DÉJÀ accepté (2026-12-21)
+
+Demande client : « old ones accepted should be in here ». L'écran s'ouvrait sur « en attente »,
+et rien ne permettait de voir l'ensemble — donc rien ne permettait de savoir **qui avait déjà le
+droit de parler à qui**, ni de le retirer.
+
+Trois ajouts :
+
+* **un filtre « Toutes »**. ⚠️ Ce n'est **pas** un statut de la table : c'est l'absence de filtre.
+  Un `.eq("status", "toutes")` ne rendrait aucune ligne — *sans erreur* — et l'écran annoncerait
+  « aucune demande » sur une file pleine. C'est le même piège que celui déjà documenté deux fois
+  plus haut, et l'appelant doit le traiter à part ;
+* **une colonne « État »**, et surtout la distinction qui compte : une acceptation dont
+  `reviewed_by` est **nul** n'a été décidée par personne — c'est la reprise du §6 de la migration
+  mobile `0140`, qui a autorisé d'office toutes les paires déjà en conversation. Elle s'affiche
+  **« Autorisée en bloc »**, en avertissement. Sans cette colonne, l'administration ne sait pas ce
+  qu'elle a réellement autorisé, donc ne sait pas quoi révoquer ;
+* **la révocation n'a demandé aucun code** : refuser une demande déjà acceptée coupe la
+  messagerie, et `admin_review_contact_request()` l'accepte déjà. Le bouton « Refuser » reste
+  donc proposé sur les lignes acceptées — un contrat le vérifie, parce qu'un `row.status !==
+  "en_attente" ? null` bien intentionné le ferait disparaître.
+
+⚠️ **Conséquence sur la migration `0142`** : elle supprime en bloc les autorisations de reprise.
+Maintenant que l'écran les montre et permet de les révoquer une par une, les deux approches se
+recouvrent. Choisir — les deux ensemble revient à faire à l'aveugle ce qu'on peut faire en voyant.

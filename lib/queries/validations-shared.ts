@@ -84,7 +84,13 @@ export function validationStatus(scope: ValidationScope, etat?: string, fallback
     scope === "profile"
       ? ["en_attente_validation", "valide", "refuse", "incomplet", "suspendu"]
       : scope === "contact"
-        ? ["en_attente", "accepte", "refuse"]
+        // ⚠️ `toutes` n'est PAS un statut de la table : c'est l'absence de
+        // filtre. Il existe parce que la file des contacts est la seule ou
+        // l'on a besoin de voir ce qui est DEJA accepte — c'est la que vit
+        // l'historique de qui a le droit de parler a qui, et c'est de la
+        // qu'on le revoque. L'appelant doit donc le traiter a part : un
+        // `.eq("status", "toutes")` ne rendrait aucune ligne, sans erreur.
+        ? ["en_attente", "accepte", "refuse", "toutes"]
         : ["en_attente", "valide", "refuse"];
   if (etat && allowed.includes(etat)) return etat;
   // ⚠️ `fallback` existe pour UNE file, celle des joueurs — voir la note sur

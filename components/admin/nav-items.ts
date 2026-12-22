@@ -6,6 +6,7 @@ import {
   ClipboardCheckIcon,
   CreditCardIcon,
   ReceiptTextIcon,
+  RssIcon,
   FileTextIcon,
   FlagIcon,
   GavelIcon,
@@ -183,6 +184,28 @@ export const NAV_ITEMS = [
       { href: "/admin/notifications", key: "notificationsSend", badge: null, icon: SendIcon },
       { href: "/admin/notifications/modele", key: "notificationsTemplate", badge: null, icon: MailIcon },
     ],
+  },
+  {
+    /*
+     * §9 / migration mobile `0144` — ECRIRE LE FIL D'ACTUALITE.
+     *
+     * ⚠️ DANS « Communication », PAS SOUS « Moderation », et la distinction
+     * vaut d'etre tenue : « Moderation › Publications » INSTRUIT ce que le
+     * fil contient deja (signalements, retraits) ; cet ecran-ci l'ECRIT.
+     * Depuis `0144`, c'est meme le seul endroit d'ou une publication peut
+     * naitre — ni joueur ni professionnel ne publie plus depuis l'app. Le
+     * ranger sous la moderation aurait fait chercher la redaction dans la
+     * section de la police.
+     *
+     * Pas de pastille : ce n'est pas une file d'attente, rien n'y attend de
+     * decision.
+     */
+    href: "/admin/fil",
+    key: "feed",
+    icon: RssIcon,
+    badge: null,
+    permission: "content.validate" as AdminPermission,
+    section: "communication",
   },
   {
     href: "/admin/blog",

@@ -194,6 +194,8 @@ export async function ValidationFilter({
             // ⚠️ `accepte`, pas `valide` — voir VALIDATION_PENDING.
             { value: "accepte", label: i18n.t("Acceptees") },
             { value: "refuse", label: i18n.t("Refuses") },
+            // ⚠️ « Toutes » n'est pas un statut : voir VALIDATION_PENDING.
+            { value: "toutes", label: i18n.t("Toutes") },
           ]
         : [
           { value: "en_attente", label: i18n.t("En attente de validation") },
