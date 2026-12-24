@@ -5,12 +5,10 @@ import { revalidatePath } from "next/cache";
 import { fail, makeErrors, ok, type ActionResult } from "@/lib/actions/result";
 import { getRequestAdminI18n } from "@/lib/i18n/admin";
 import { logAdminAction, requirePermission } from "@/lib/auth";
-import { publicStorageUrl, storagePathOf } from "@/lib/supabase/config";
+import { publicStorageUrl } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
   MAX_POST_CONTENT,
-  type FeedPlayer,
-  type FeedPlayerPhoto,
 } from "@/lib/feed-post-shared";
 
 /**
@@ -67,145 +65,59 @@ const REFRESH = () => {
 /** Le bucket d'arrivee, lisible par tout compte connecte (0051). */
 const POST_BUCKET = "post-media";
 /** Le bucket des galeries joueurs, prive et reserve (0015, 0048). */
-const PLAYER_BUCKET = "player-photos";
+/**
+ * Ce qu'on accepte de deposer au fil.
+ *
+ * ⚠️ `image/*` serait trop large : le bucket est servi a toute
+ * l'application, et un SVG y serait un vecteur de script. On nomme donc les
+ * formats, un par un.
+ */
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+const EXTENSION_BY_TYPE: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
 
 /**
- * Cherche un JOUEUR a mettre en avant.
- *
- * ⚠️ Filtre sur `role = 'player'`, a la difference de `searchAccounts()` : on
- * compose une publication **sur un joueur**, et proposer des recruteurs dans
- * cette liste ne ferait que rendre la recherche moins lisible.
+ * ⚠️ Le vrai mur de ce projet n'est pas la base, c'est le quota de STOCKAGE
+ * de l'offre Supabase (~1 Go en gratuit). Une publication d'administration
+ * n'a aucune raison de peser plus qu'une photo de telephone recadree.
  */
-export async function searchFeedPlayers(query: string): Promise<FeedPlayer[]> {
-  await requirePermission("content.validate");
+const MAX_IMAGE_MB = 5;
+const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
 
-  const term = query.trim();
-  if (term.length < 2) return [];
-
-  const supabase = await createClient();
-  // ⚠️ Le terme est echappe (`%`, `_`, `\`) — sans cela, chercher « 100% »
-  // ramenerait tout ce qui commence par « 100 ». Meme raison que le journal
-  // et que `searchAccounts()`.
-  const pattern = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, full_name, email, role")
-    .eq("role", "player")
-    .eq("is_active", true)
-    .or(`full_name.ilike.${pattern},email.ilike.${pattern}`)
-    .order("full_name")
-    .limit(12);
-
-  return (data ?? []).map((row) => ({
-    id: row.id as string,
-    name: (row.full_name as string | null)?.trim() || (row.email as string | null) || "",
-    email: (row.email as string | null) ?? null,
-    role: (row.role as string | null) ?? "player",
-  }));
-}
-
-/** Le joueur deja choisi, pour le reafficher sans le rechercher. */
-export async function fetchFeedPlayer(id: string): Promise<FeedPlayer | null> {
-  await requirePermission("content.validate");
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, full_name, email, role")
-    .eq("id", id)
-    .maybeSingle();
-  if (!data) return null;
-  return {
-    id: data.id as string,
-    name: (data.full_name as string | null)?.trim() || (data.email as string | null) || "",
-    email: (data.email as string | null) ?? null,
-    role: (data.role as string | null) ?? "player",
-  };
-}
+/* ⚠️ `searchFeedPlayers`, `fetchFeedPlayer` et `fetchFeedPlayerPhotos` ont
+   ete RETIREES le 2026-12-24 (decision client) : le composeur ne passe plus
+   par un joueur pour trouver une image, l'administration depose la sienne.
+   Elles n'avaient aucun autre appelant — verifie avant retrait. Avec elles
+   disparait la recopie `player-photos` -> `post-media`, qui n'avait de
+   raison d'etre que parce que `player-photos` est illisible des joueurs. */
 
 /**
- * La galerie d'un joueur — ce que l'administration a le droit de publier.
+ * Publie au fil : un TEXTE libre et, facultativement, une IMAGE deposee par
+ * l'administration.
  *
- * ⚠️ On y ajoute la **photo de profil**, qui ne vit pas dans
- * `player_photos` mais dans `player_profiles.profile_photo_url` : c'est
- * souvent la seule image d'un compte neuf, et ne pas la proposer rendrait la
- * page vide pour la moitie des joueurs.
+ * ⚠️⚠️ **`FormData`, ET PAS UN OBJET** : un fichier doit traverser la
+ * frontiere serveur, et c'est la forme que Next sait transporter sans qu'on
+ * ait a le relire en base64 cote navigateur. Les octets ne passent donc
+ * jamais par la memoire du client plus d'une fois.
  */
-export async function fetchFeedPlayerPhotos(playerId: string): Promise<FeedPlayerPhoto[]> {
-  await requirePermission("content.validate");
-  const supabase = await createClient();
-
-  const photos: FeedPlayerPhoto[] = [];
-
-  const { data: profile } = await supabase
-    .from("player_profiles")
-    .select("profile_photo_url")
-    .eq("id", playerId)
-    .maybeSingle();
-
-  const portrait = storagePathOf(PLAYER_BUCKET, profile?.profile_photo_url as string | null);
-  if (portrait) {
-    photos.push({ id: `portrait:${portrait}`, path: portrait, previewUrl: null, caption: null });
-  }
-
-  const { data: gallery } = await supabase
-    .from("player_photos")
-    .select("id, storage_path, caption, position")
-    .eq("player_id", playerId)
-    .order("position")
-    .limit(60);
-
-  for (const row of gallery ?? []) {
-    const path = storagePathOf(PLAYER_BUCKET, row.storage_path as string);
-    // Le meme fichier peut etre a la fois le portrait et une photo de galerie.
-    if (!path || photos.some((photo) => photo.path === path)) continue;
-    photos.push({
-      id: row.id as string,
-      path,
-      previewUrl: null,
-      caption: (row.caption as string | null) ?? null,
-    });
-  }
-
-  // ⚠️ Une signature PAR photo serait une requete par vignette. On signe le
-  // lot en une fois, comme `signStorageUrls()` le fait pour les listes.
-  if (photos.length) {
-    const { data: signed } = await supabase.storage
-      .from(PLAYER_BUCKET)
-      .createSignedUrls(photos.map((photo) => photo.path), 60 * 60);
-    const byPath = new Map<string, string>();
-    for (const entry of signed ?? []) {
-      if (entry.path && entry.signedUrl) byPath.set(entry.path, entry.signedUrl);
-    }
-    for (const photo of photos) photo.previewUrl = byPath.get(photo.path) ?? null;
-  }
-
-  return photos;
-}
-
-/**
- * Publier au fil.
- *
- * ⚠️ `author_id` est l'administrateur CONNECTE, et la policy l'exige
- * (`author_id = auth.uid()`). C'est volontaire jusque dans la base : un super
- * administrateur ne doit pas pouvoir signer une publication du nom d'un
- * joueur. La publication parle DU joueur, elle n'est pas SIGNEE par lui.
- */
-export async function publishFeedPost(input: {
-  content: string;
-  photoPath?: string | null;
-}): Promise<ActionResult> {
+export async function publishFeedPost(form: FormData): Promise<ActionResult> {
   const i18n = await getRequestAdminI18n();
   const session = await requirePermission("content.validate");
   const supabase = await createClient();
 
-  const content = input.content.trim();
-  const photoPath = input.photoPath?.trim() || null;
+  const content = String(form.get("content") ?? "").trim();
+  const photo = form.get("photo");
+  const file = photo instanceof File && photo.size > 0 ? photo : null;
 
   // Un bouton mort sans explication est pire qu'un refus explique : on laisse
   // publier, puis on dit ce qui manque.
-  if (!content && !photoPath) {
-    return fail(i18n.t("Ecrivez un texte ou choisissez une photo."));
+  if (!content && !file) {
+    return fail(i18n.t("Ecrivez un texte ou deposez une image."));
   }
   if (content.length > MAX_POST_CONTENT) {
     return fail(
@@ -215,29 +127,32 @@ export async function publishFeedPost(input: {
 
   let mediaUrl: string | null = null;
 
-  if (photoPath) {
-    // ⚠️ Recopie, pas reference — voir l'en-tete du fichier. Sans elle, la
-    // publication serait invisible de tous les joueurs.
-    const { data: blob, error: downloadError } = await supabase.storage
-      .from(PLAYER_BUCKET)
-      .download(photoPath);
-
-    if (downloadError || !blob) {
-      return fail(
-        i18n.t("Cette photo n'a pas pu etre lue : elle a peut-etre ete supprimee par le joueur."),
-      );
+  if (file) {
+    // ⚠️ Le type est verifie ICI et pas seulement par l'`accept` de l'input :
+    // `accept` est une commodite de selecteur, pas un controle. On depose
+    // dans un bucket que toute l'application lit.
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      return fail(i18n.t("Format d'image non accepte : JPEG, PNG, WebP ou GIF."));
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return fail(i18n.t("Image trop lourde : {0} Mo au maximum.", { "0": MAX_IMAGE_MB }));
     }
 
     // ⚠️ Le chemin DOIT commencer par l'identifiant de l'auteur : c'est ce
     // qu'exige `post_media_owner_write`. Un chemin libre echoue en 42501 sans
     // que rien n'indique pourquoi.
-    const extension = (photoPath.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "")
-      || "jpg";
+    //
+    // ⚠️ Et le nom d'origine n'est PAS repris : il peut porter des accents,
+    // des espaces et des parentheses, et c'est exactement ce qui a rendu la
+    // purge des medias du fil si penible cote mobile (le nom stocke est
+    // encode dans l'URL, decode dans `storage.objects`). Un horodatage et une
+    // extension suffisent.
+    const extension = EXTENSION_BY_TYPE[file.type] ?? "jpg";
     const target = `${session.userId}/${Date.now()}.${extension}`;
 
     const { error: uploadError } = await supabase.storage
       .from(POST_BUCKET)
-      .upload(target, blob, { contentType: blob.type || "image/jpeg", upsert: false });
+      .upload(target, file, { contentType: file.type, upsert: false });
 
     if (uploadError) {
       return fail(makeErrors(i18n.locale).describeError(uploadError));
@@ -296,6 +211,118 @@ export async function publishFeedPost(input: {
  * moderation et l'historique, exactement comme cote mobile. C'est aussi ce
  * que `posts_update_own` autorise.
  */
+/**
+ * Corrige une publication deja en ligne : son texte, son image, ou les deux.
+ *
+ * ⚠️⚠️ **CE QUI REND CETTE ACTION SURE, ET QUI N'EST PAS DANS CE FICHIER** :
+ * `enforce_content_moderation()` (0089) renvoie en file d'attente tout
+ * contenu approuve dont on modifie le texte ou le media — c'est ce qui
+ * empeche d'obtenir une validation sur un texte anodin puis de le remplacer.
+ * MAIS la regle porte `and not v_is_super` : un **super administrateur** en
+ * est exempt, et c'est precisement lui qui publie ici (`posts_insert_super_admin`,
+ * 0144). Une correction reste donc visible du fil au lieu d'en disparaitre
+ * sans un mot.
+ *
+ * ⚠️ Si cette exemption sautait un jour, le symptome serait exactement celui
+ * que la liste signale deja : « non visible du fil (etat : en_attente) ».
+ *
+ * ⚠️ Aucune migration n'a ete necessaire : `0033` accorde deja
+ * `update (content, media_type, media_url, …)` a `authenticated`, et la
+ * policy `posts_update_own` est restee intacte apres `0144` — on retire a
+ * l'auteur le droit d'ECRIRE, pas celui de corriger ce qu'il a ecrit.
+ */
+export async function updateFeedPost(
+  postId: string,
+  form: FormData,
+): Promise<ActionResult> {
+  const i18n = await getRequestAdminI18n();
+  const session = await requirePermission("content.validate");
+  const supabase = await createClient();
+
+  const content = String(form.get("content") ?? "").trim();
+  const photo = form.get("photo");
+  const file = photo instanceof File && photo.size > 0 ? photo : null;
+  const removePhoto = form.get("removePhoto") === "1";
+
+  if (content.length > MAX_POST_CONTENT) {
+    return fail(
+      i18n.t("Texte trop long : {0} caracteres maximum.", { "0": MAX_POST_CONTENT }),
+    );
+  }
+
+  // ⚠️ On lit l'etat ACTUEL du media : sans lui, « vider le texte » sur une
+  // publication illustree ne peut pas etre distingue de « publication vide ».
+  const { data: current, error: readError } = await supabase
+    .from("posts")
+    .select("media_url")
+    .eq("id", postId)
+    .maybeSingle();
+
+  if (readError) return fail(makeErrors(i18n.locale).describeError(readError));
+  if (!current) {
+    return fail(i18n.t("Cette publication ne peut pas etre modifiee depuis ce compte."));
+  }
+
+  const keepsMedia = !removePhoto && !!(current.media_url as string | null);
+  if (!content && !file && !keepsMedia) {
+    return fail(i18n.t("Ecrivez un texte ou deposez une image."));
+  }
+
+  const patch: Record<string, unknown> = { content: content || null };
+
+  if (file) {
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      return fail(i18n.t("Format d'image non accepte : JPEG, PNG, WebP ou GIF."));
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return fail(i18n.t("Image trop lourde : {0} Mo au maximum.", { "0": MAX_IMAGE_MB }));
+    }
+    const extension = EXTENSION_BY_TYPE[file.type] ?? "jpg";
+    const target = `${session.userId}/${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from(POST_BUCKET)
+      .upload(target, file, { contentType: file.type, upsert: false });
+    if (uploadError) return fail(makeErrors(i18n.locale).describeError(uploadError));
+    patch.media_url = publicStorageUrl(POST_BUCKET, target);
+    patch.media_type = "photo";
+  } else if (removePhoto) {
+    patch.media_url = null;
+    patch.media_type = "aucun";
+  }
+
+  // ⚠️ `.select()`, meme raison que dans `retractFeedPost` : un refus RLS en
+  // UPDATE ne leve rien, touche zero ligne et REUSSIT. Sans lui l'ecran
+  // annoncerait « enregistre » sur une publication inchangee.
+  const { data, error } = await supabase
+    .from("posts")
+    .update(patch)
+    .eq("id", postId)
+    .select("id");
+
+  if (error) {
+    const dbError = error as { code?: string; hint?: string | null };
+    if (dbError.hint === "contact_info_forbidden") {
+      return fail(
+        i18n.t("Le texte contient des coordonnees personnelles : la base les refuse, pour tout le monde."),
+      );
+    }
+    return fail(makeErrors(i18n.locale).describeError(error));
+  }
+  if (!data?.length) {
+    return fail(i18n.t("Cette publication ne peut pas etre modifiee depuis ce compte."));
+  }
+
+  // ⚠️ L'ANCIENNE IMAGE N'EST PAS SUPPRIMEE DU BUCKET, et c'est delibere :
+  // Supabase refuse le DELETE en SQL (`storage.protect_delete`) et un retrait
+  // par l'API ici rendrait la correction non reversible si l'URL avait deja
+  // ete reprise ailleurs. Le menage des orphelins est un geste separe, comme
+  // pour la purge du fil.
+  await logAdminAction("feed.post.update", "post", postId);
+
+  REFRESH();
+  return ok(i18n.t("Publication mise a jour."));
+}
+
 export async function retractFeedPost(postId: string): Promise<ActionResult> {
   const i18n = await getRequestAdminI18n();
   await requirePermission("content.validate");

@@ -25,18 +25,6 @@
  */
 export const MAX_POST_CONTENT = 5000;
 
-export type FeedPlayer = {
-  id: string;
-  name: string;
-  email: string | null;
-  role: string;
-};
-
-export type FeedPlayerPhoto = {
-  id: string;
-  /** Le chemin dans `player-photos`, c'est lui qu'on renvoie a la publication. */
-  path: string;
-  /** Adresse d'apercu signee, pour la vignette du back-office. */
-  previewUrl: string | null;
-  caption: string | null;
-};
+/* ⚠️ `FeedPlayer` et `FeedPlayerPhoto` ont ete retires le 2026-12-24 avec le
+   selecteur de joueur du composeur (voir `feed-post-composer.tsx`). Aucun
+   autre fichier ne les referencait — verifie avant retrait. */

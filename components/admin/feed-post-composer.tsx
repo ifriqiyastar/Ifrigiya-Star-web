@@ -1,84 +1,90 @@
 "use client";
 
 import * as React from "react";
-import { ImageOffIcon, Loader2Icon, SendIcon, UserRoundIcon } from "lucide-react";
+import { ImagePlusIcon, Loader2Icon, SendIcon, XIcon } from "lucide-react";
 
-import { AccountPicker, type Account } from "@/components/admin/account-picker";
+import { ImageCropper, type CropHandle } from "@/components/admin/image-cropper";
 import { Button } from "@/components/ui/button";
 import { useAdminTranslations } from "@/lib/i18n/admin-client";
-import {
-  fetchFeedPlayerPhotos,
-  publishFeedPost,
-  searchFeedPlayers,
-} from "@/lib/actions/feed-posts";
-import { MAX_POST_CONTENT, type FeedPlayerPhoto } from "@/lib/feed-post-shared";
+import { publishFeedPost } from "@/lib/actions/feed-posts";
+import { MAX_POST_CONTENT } from "@/lib/feed-post-shared";
 import { cn } from "@/lib/utils";
 
 /**
  * §9 — le composeur du fil (migration mobile `0144`).
  *
- * Trois gestes, dans l'ordre ou le client les a decrits : **choisir un
- * joueur**, **choisir une de ses photos**, **ecrire**. La photo est
- * facultative, le texte aussi — mais pas les deux.
+ * Deux gestes : **deposer une image**, **ecrire**. L'un des deux suffit.
  *
- * ⚠️ **Le joueur n'est PAS enregistre sur la publication**, et c'est une
- * limite assumee du schema : `posts` ne porte ni joueur mis en avant ni
- * seconde image. Choisir un joueur sert donc ici a **retrouver ses photos**,
- * et son nom n'arrive dans la publication que si l'administration l'ecrit.
- * Lier formellement la publication au joueur demanderait une colonne de plus
- * sur `posts` — donc un grant explicite (regle du depot) et une reecriture de
- * `feed_posts()`, qui a deja ete elargie six fois. C'est une decision a
- * prendre pour elle-meme, pas un effet de bord de ce composeur.
+ * ⚠️⚠️ **LE SELECTEUR DE JOUEUR A ETE RETIRE LE 2026-12-24** (decision
+ * client). Il servait a retrouver les photos d'un joueur pour en piocher
+ * une ; l'administration depose desormais l'image de son choix. Ce qui
+ * disparait avec lui :
  *
- * ⚠️ **Une photo par publication.** `posts.media_url` est une colonne, pas un
- * tableau. Pour en montrer trois, on publie trois fois — ce qui reste
+ *   * la recopie `player-photos` -> `post-media`. Elle n'existait que
+ *     parce que `player-photos` est illisible des joueurs
+ *     (`player_photos_read_owner_admin_pro`, 0048) : une publication qui
+ *     pointait dessus aurait ete invisible de tous, sans erreur. En
+ *     deposant directement dans `post-media`, le probleme n'existe plus ;
+ *   * la contrainte de n'illustrer qu'avec une photo DEJA en base.
+ *
+ * ⚠️ Ce qui NE change pas : le joueur n'est toujours pas enregistre sur la
+ * publication — `posts` ne porte ni joueur mis en avant ni seconde image.
+ * Son nom n'arrive dans le fil que si l'administration l'ecrit. Lier
+ * formellement les deux demanderait une colonne de plus sur `posts` (donc un
+ * grant explicite, regle du depot) et une reecriture de `feed_posts()`, deja
+ * elargie six fois. C'est une decision a prendre pour elle-meme.
+ *
+ * ⚠️ **Une image par publication.** `posts.media_url` est une colonne, pas
+ * un tableau. Pour en montrer trois, on publie trois fois — ce qui reste
  * honnete vis-a-vis du fil, ou un carrousel silencieux n'existerait pas.
  */
-export function FeedPostComposer() {
+export function FeedPostComposer({ onPublished }: { onPublished?: () => void } = {}) {
   const i18n = useAdminTranslations();
-  const [player, setPlayer] = React.useState<Account | null>(null);
-  const [photos, setPhotos] = React.useState<FeedPlayerPhoto[]>([]);
-  const [photoPath, setPhotoPath] = React.useState<string | null>(null);
-  const [loadingPhotos, setLoadingPhotos] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const [file, setFile] = React.useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [content, setContent] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const cropRef = React.useRef<CropHandle>(null);
+  /**
+   * ⚠️ **UN GIF NE PASSE PAS PAR LE RECADREUR** : un `canvas` n'en garde que
+   * la premiere image, l'animation serait perdue SANS UN MOT. On retombe donc
+   * sur l'apercu simple, et on dit que le fil le rognera au centre.
+   */
+  const animated = file?.type === "image/gif";
   const [result, setResult] = React.useState<{ ok: boolean; message: string } | null>(null);
 
   /**
-   * La galerie se charge **dans le gestionnaire de choix**, pas dans un
-   * effet.
-   *
-   * ⚠️ C'est la regle `react-hooks/set-state-in-effect`, et elle a raison
-   * ici : changer de joueur est un EVENEMENT, pas une synchronisation avec
-   * un systeme exterieur. Un `useEffect([player])` devait appeler
-   * `setPhotos([])` et `setLoadingPhotos(true)` dans son corps — donc des
-   * rendus en cascade a chaque frappe du selecteur.
-   *
-   * ⚠️ `requestRef` ecarte les reponses perimees : on peut changer de joueur
-   * pendant un chargement, et la reponse en retard afficherait les photos de
-   * quelqu'un d'autre sous le nom courant. Comparer a `player` ne suffirait
-   * pas — revenir au meme joueur relancerait la meme comparaison vraie.
+   * ⚠️ `URL.createObjectURL` RESERVE de la memoire jusqu'a revocation : sans
+   * le `revokeObjectURL` ci-dessous, choisir dix images d'affilee en
+   * retiendrait dix. On revoque donc l'ancien apercu a chaque remplacement,
+   * et au demontage.
    */
-  const requestRef = React.useRef(0);
+  function replacePreview(next: File | null) {
+    setPreviewUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return next ? URL.createObjectURL(next) : null;
+    });
+    setFile(next);
+  }
 
-  async function selectPlayer(account: Account | null) {
-    const ticket = ++requestRef.current;
-    setPlayer(account);
-    setPhotos([]);
-    setPhotoPath(null);
-    if (!account) {
-      setLoadingPhotos(false);
-      return;
-    }
-    setLoadingPhotos(true);
-    try {
-      const rows = await fetchFeedPlayerPhotos(account.id);
-      if (requestRef.current === ticket) setPhotos(rows);
-    } catch {
-      if (requestRef.current === ticket) setPhotos([]);
-    } finally {
-      if (requestRef.current === ticket) setLoadingPhotos(false);
-    }
+  React.useEffect(() => {
+    return () => {
+      // Lu depuis l'etat au demontage : la fonction de nettoyage ne doit pas
+      // capturer une URL perimee.
+      setPreviewUrl((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return null;
+      });
+    };
+  }, []);
+
+  function pickFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const next = event.target.files?.[0] ?? null;
+    // ⚠️ On vide l'input TOUT DE SUITE : sans cela, rechoisir le meme
+    // fichier apres l'avoir retire ne declenche aucun `change`.
+    event.target.value = "";
+    if (next) replacePreview(next);
   }
 
   async function submit(event: React.FormEvent) {
@@ -87,102 +93,104 @@ export function FeedPostComposer() {
     setBusy(true);
     setResult(null);
     try {
-      const outcome = await publishFeedPost({ content, photoPath });
+      // ⚠️ `FormData` : c'est ce que l'action serveur attend, et c'est la
+      // seule forme qui transporte des octets sans les relire en base64.
+      const form = new FormData();
+      form.set("content", content);
+      // ⚠️⚠️ **C'EST LE FICHIER RECADRE QUI PART, PAS L'ORIGINAL.** Sans
+      // cette ligne le recadreur ne serait qu'une decoration : on cadrerait
+      // a l'ecran et l'application recouperait au centre, exactement le
+      // defaut qu'il existe pour corriger. Le repli sur `file` couvre le
+      // GIF (non recadrable) et l'echec de lecture du canvas.
+      const cropped = animated ? null : await cropRef.current?.getCroppedFile();
+      if (cropped ?? file) form.set("photo", (cropped ?? file) as File);
+      const outcome = await publishFeedPost(form);
       setResult(outcome);
       // On ne vide le formulaire qu'en cas de succes : apres un refus, le
       // texte redige doit rester a l'ecran. Le perdre est exactement ce que
       // le garde-fou des coordonnees (0088) a deja coute une fois.
       if (outcome.ok) {
         setContent("");
-        // ⚠️ Par `selectPlayer(null)` et non par trois `setState` separes :
-        // c'est lui qui invalide aussi la requete de galerie en cours.
-        await selectPlayer(null);
+        replacePreview(null);
+        // ⚠️ Prevenu APRES le vidage : l'appelant ferme la modale, et une
+        // modale qui se rouvre doit repartir sur un formulaire vierge.
+        onPublished?.();
       }
     } finally {
       setBusy(false);
     }
   }
 
-  const empty = !content.trim() && !photoPath;
+  const empty = !content.trim() && !file;
 
   return (
     <form onSubmit={submit} className="space-y-5">
       <section className="space-y-2">
-        <Label>{i18n.t("1. Le joueur a mettre en avant")}</Label>
-        <AccountPicker
-          value={player?.id ?? ""}
-          selected={player}
-          onSelect={selectPlayer}
-          search={searchFeedPlayers}
-          disabled={busy}
+        <Label>{i18n.t("1. L'image")}</Label>
+        {file && previewUrl ? (
+          <div className="space-y-2">
+            {animated ? (
+              <>
+                <div className="relative w-full max-w-sm overflow-hidden rounded-lg border">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={previewUrl} alt="" className="block aspect-[4/3] w-full object-cover" />
+                </div>
+                <p className="max-w-sm text-[0.6875rem] leading-relaxed text-muted-foreground">
+                  {i18n.t("Un GIF anime n'est pas recadrable : le fil le rognera au centre.")}
+                </p>
+              </>
+            ) : (
+              /* ⚠️ `key` : le recadreur cree son URL d'objet a
+                 l'initialisation et remet zoom et cadrage a zero au
+                 remontage. Sans cette cle, choisir une seconde image
+                 garderait le zoom de la premiere et afficherait l'ancienne
+                 URL. */
+              <ImageCropper
+                key={`${file.name}-${file.size}-${file.lastModified}`}
+                ref={cropRef}
+                file={file}
+                disabled={busy}
+              />
+            )}
+            <Button
+              type="button"
+              variant="destructive"
+              size="xs"
+              disabled={busy}
+              onClick={() => replacePreview(null)}
+            >
+              <XIcon />
+              {i18n.t("Retirer")}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+          >
+            <ImagePlusIcon />
+            {i18n.t("Deposer une image")}
+          </Button>
+        )}
+        {/* ⚠️ `accept` est une COMMODITE de selecteur, pas un controle : le
+            format et le poids sont verifies par l'action serveur, qui est la
+            seule a pouvoir refuser pour de bon. */}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          onChange={pickFile}
+          className="hidden"
         />
         <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
-          {i18n.t("Le choix sert a retrouver ses photos. Son nom n'apparait dans la publication que si vous l'ecrivez.")}
+          {i18n.t("JPEG, PNG, WebP ou GIF, 5 Mo au maximum. L'apercu montre le cadrage 4:3 du fil : ce qui en deborde sera rogne.")}
         </p>
       </section>
 
       <section className="space-y-2">
-        <Label>{i18n.t("2. La photo")}</Label>
-        {!player ? (
-          <Placeholder icon={UserRoundIcon}>
-            {i18n.t("Choisissez d'abord un joueur pour voir ses photos.")}
-          </Placeholder>
-        ) : loadingPhotos ? (
-          <Placeholder icon={Loader2Icon} spin>
-            {i18n.t("Chargement des photos…")}
-          </Placeholder>
-        ) : !photos.length ? (
-          <Placeholder icon={ImageOffIcon}>
-            {i18n.t("Ce joueur n'a aucune photo. Vous pouvez publier un texte seul.")}
-          </Placeholder>
-        ) : (
-          <>
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {photos.map((photo) => {
-                const picked = photoPath === photo.path;
-                return (
-                  <li key={photo.id}>
-                    {/* Un bouton, pas une case a cocher sur une image : le
-                        choix est exclusif et la cible doit faire toute la
-                        vignette, pas un carre de 16 px dans un coin. */}
-                    <button
-                      type="button"
-                      onClick={() => setPhotoPath(picked ? null : photo.path)}
-                      disabled={busy}
-                      aria-pressed={picked}
-                      className={cn(
-                        "relative block aspect-square w-full overflow-hidden rounded-lg border-2 transition",
-                        picked
-                          ? "border-primary ring-2 ring-primary/30"
-                          : "border-transparent hover:border-muted-foreground/40",
-                      )}
-                    >
-                      {photo.previewUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={photo.previewUrl}
-                          alt={photo.caption ?? ""}
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <span className="flex size-full items-center justify-center bg-muted">
-                          <ImageOffIcon className="size-4 text-muted-foreground" />
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
-              {i18n.t("Une photo par publication. Touchez-la de nouveau pour la retirer.")}
-            </p>
-          </>
-        )}
-      </section>
-
-      <section className="space-y-2">
-        <Label htmlFor="feed-content">{i18n.t("3. Le texte")}</Label>
+        <Label htmlFor="feed-content">{i18n.t("2. Le texte")}</Label>
         <textarea
           id="feed-content"
           value={content}
@@ -221,7 +229,7 @@ export function FeedPostComposer() {
       </Button>
       {empty ? (
         <span className="ml-3 text-[0.6875rem] text-muted-foreground">
-          {i18n.t("Ecrivez un texte ou choisissez une photo.")}
+          {i18n.t("Ecrivez un texte ou deposez une image.")}
         </span>
       ) : null}
     </form>
@@ -233,22 +241,5 @@ function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: str
     <label htmlFor={htmlFor} className="block text-xs font-semibold text-foreground">
       {children}
     </label>
-  );
-}
-
-function Placeholder({
-  icon: Icon,
-  spin,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  spin?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-4 text-xs text-muted-foreground">
-      <Icon className={cn("size-4 shrink-0", spin && "animate-spin")} />
-      {children}
-    </p>
   );
 }

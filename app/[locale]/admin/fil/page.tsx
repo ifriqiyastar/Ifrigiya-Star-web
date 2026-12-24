@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ImageIcon, NewspaperIcon, SquarePenIcon, Trash2Icon } from "lucide-react";
+import { ImageIcon, NewspaperIcon, Trash2Icon } from "lucide-react";
 
 import { ActionButton } from "@/components/admin/action-button";
 import { EmptyState } from "@/components/admin/empty-state";
-import { FeedPostComposer } from "@/components/admin/feed-post-composer";
+import { FeedComposerDialog } from "@/components/admin/feed-composer-dialog";
+import { FeedPostEditor } from "@/components/admin/feed-post-editor";
+import { FeedPostPreviewDialog } from "@/components/admin/feed-post-preview-dialog";
+import { Pagination } from "@/components/admin/pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { Panel, PanelHeader } from "@/components/admin/panel";
 import { TableSkeleton } from "@/components/admin/skeletons";
@@ -42,52 +45,57 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: i18n.t("Fil d'actualite") };
 }
 
-export default async function AdminFeedPage() {
+/** Vingt par page, comme les autres files du back-office. */
+const PAGE_SIZE = 20;
+
+export default async function AdminFeedPage({
+  searchParams,
+}: PageProps<"/[locale]/admin/fil">) {
   const i18n = await getAdminI18n();
   await requirePermission("content.validate");
+
+  const resolved = await searchParams;
+  const page = Math.max(1, Number(resolved.page ?? 1) || 1);
 
   return (
     <>
       <PageHeader
         breadcrumb={[{ label: i18n.t("Communication") }, { label: i18n.t("Fil d'actualite") }]}
         title={i18n.t("Publier au fil d'actualite")}
-        description={i18n.t("Depuis le 22 decembre 2026, le fil n'est plus alimente par les joueurs ni par les professionnels : les publications viennent d'ici. Choisissez un joueur, piochez dans ses photos, ecrivez.")}
+        description={i18n.t("Depuis le 22 decembre 2026, le fil n'est plus alimente par les joueurs ni par les professionnels : les publications viennent d'ici. Deposez une image, ecrivez, publiez.")}
+        /* ⚠️ LE COMPOSEUR EST PASSE EN MODALE (2026-12-24, demande client).
+           Depile dans la page, il ouvrait l'ecran sur un formulaire vide et
+           repoussait « mes publications » sous la ligne de flottaison, alors
+           que c'est elle qu'on vient consulter le plus souvent. */
+        actions={<FeedComposerDialog />}
       />
 
-      <Panel>
-        <PanelHeader
-          icon={SquarePenIcon}
-          title={i18n.t("Nouvelle publication")}
-          description={i18n.t("Elle est mise en ligne immediatement, sans passer par la file de validation.")}
-        />
-        <div className="p-4">
-          <FeedPostComposer />
-        </div>
-      </Panel>
-
-      {/* STREAMING : la tete de page et le composeur partent tout de suite,
-          la liste suit. Elle interroge la base et signe ses vignettes — sans
-          cette frontiere, on attendrait les deux avant d'afficher quoi que
-          ce soit, y compris le formulaire qui est la raison de la visite. */}
-      <Suspense fallback={<TableSkeleton rows={3} header />}>
-        <MyPublications />
+      {/* STREAMING : la tete de page part tout de suite, la liste suit —
+          elle interroge la base et signe ses vignettes. */}
+      <Suspense fallback={<TableSkeleton rows={PAGE_SIZE} header />}>
+        <MyPublications page={page} />
       </Suspense>
     </>
   );
 }
 
-async function MyPublications() {
+async function MyPublications({ page }: { page: number }) {
   const i18n = await getAdminI18n();
   const admin = await requirePermission("content.validate");
   const supabase = await createClient();
 
-  const { data } = await supabase
+  // ⚠️ `count: "exact"` : sans lui, `Pagination` ne peut pas savoir s'il
+  // existe une page suivante et afficherait « 1-20 sur 20 » sur une liste
+  // qui en compte cent.
+  const { data, count } = await supabase
     .from("posts")
-    .select("id, content, media_url, media_type, created_at, moderation_status")
+    .select("id, content, media_url, media_type, created_at, moderation_status", {
+      count: "exact",
+    })
     .eq("author_id", admin.userId)
     .eq("is_deleted", false)
     .order("created_at", { ascending: false })
-    .limit(20);
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
 
   const rows = data ?? [];
 
@@ -117,7 +125,7 @@ async function MyPublications() {
             const mediaUrl = row.media_url as string | null;
             const preview = mediaUrl ? signed.get(mediaUrl) ?? null : null;
             return (
-              <li key={row.id as string} className="flex items-start gap-3 p-4">
+              <li key={row.id as string} className="flex items-start gap-2 p-4">
                 <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
                   {preview ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -142,6 +150,27 @@ async function MyPublications() {
                       : null}
                   </p>
                 </div>
+                {/* ⚠️ L'ordre est VOIR, MODIFIER, RETIRER — du geste sans
+                    consequence au geste irreversible. Trois icones de meme
+                    taille cote a cote : les ranger autrement place la
+                    corbeille sous le pouce qui visait l'oeil. */}
+                <FeedPostPreviewDialog
+                  content={(row.content as string | null) ?? null}
+                  previewUrl={preview}
+                  createdAtLabel={new Date(row.created_at as string).toLocaleString(i18n.locale)}
+                  notVisibleLabel={
+                    row.moderation_status !== "approuve"
+                      ? i18n.t("⚠️ non visible du fil (etat : {0})", {
+                          "0": String(row.moderation_status),
+                        })
+                      : null
+                  }
+                />
+                <FeedPostEditor
+                  postId={row.id as string}
+                  initialContent={(row.content as string | null) ?? ""}
+                  currentPreviewUrl={preview}
+                />
                 <ActionButton
                   action={retractFeedPost.bind(null, row.id as string)}
                   label={i18n.t("Retirer du fil")}
@@ -159,6 +188,13 @@ async function MyPublications() {
           })}
         </ul>
       )}
+      <Pagination
+        basePath={i18n.path("/admin/fil")}
+        params={{ page: String(page) }}
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={count ?? 0}
+      />
     </Panel>
   );
 }
