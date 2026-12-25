@@ -2003,7 +2003,6 @@
     "Selectionnez le professionnel organisateur de l'evenement.": "Selectionnez le professionnel organisateur de l'evenement.",
     "Ce compte n'a pas de fiche professionnelle valide : il ne peut pas organiser un Scout Day.": "Ce compte n'a pas de fiche professionnelle valide : il ne peut pas organiser un Scout Day.",
     "Creation refusee par le RLS Postgres : appliquez la migration 202608240002_admin_authoring_policies.sql, qui autorise l'administration a creer un Scout Day. Sans elle, seule la fiche du professionnel organisateur peut le faire.": "Creation refusee par le RLS Postgres : appliquez la migration 202608240002_admin_authoring_policies.sql, qui autorise l'administration a creer un Scout Day. Sans elle, seule la fiche du professionnel organisateur peut le faire.",
-    "Scout Day cree en brouillon.": "Scout Day cree en brouillon.",
     "Aucune ligne modifiee : l'evenement n'existe plus, ou le RLS ne vous laisse pas l'ecrire. Rien n'a ete publie.": "Aucune ligne modifiee : l'evenement n'existe plus, ou le RLS ne vous laisse pas l'ecrire. Rien n'a ete publie.",
     "Scout Day valide et publie.": "Scout Day valide et publie.",
     "Indiquez le motif du refus : l'organisateur le recevra tel quel.": "Indiquez le motif du refus : l'organisateur le recevra tel quel.",
@@ -2412,7 +2411,8 @@
     "Chercher par nom, organisation ou e-mail": "Chercher par nom, organisation ou e-mail",
     "Carte en plein ecran": "Carte en plein ecran",
     "Quitter le plein ecran": "Quitter le plein ecran",
-    "Telecharger": "Telecharger"
+    "Telecharger": "Telecharger",
+    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day cree en brouillon. L'organisateur en a ete informe."
   },
   "validations": {
     "metaTitle": "Validations",

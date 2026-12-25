@@ -237,7 +237,13 @@ export async function saveScoutDay(formData: FormData): Promise<ActionResult> {
     createdByAdmin: admin.userId,
   });
   REFRESH();
-  return ok(i18n.t("Scout Day cree en brouillon."));
+  // ⚠️ L'avis a l'organisateur n'est PAS envoye d'ici : c'est le trigger
+  // `trg_notify_scout_day_created_for_organizer` (migration mobile 0148) qui
+  // le pose, parce qu'un administrateur ne peut pas ecrire une ligne de
+  // `notifications` destinee a quelqu'un d'autre (RLS). Le message le dit
+  // parce que c'est vrai depuis que 0148 est posee — s'il fallait revenir en
+  // arriere sur la migration, cette phrase redeviendrait un mensonge.
+  return ok(i18n.t("Scout Day cree en brouillon. L'organisateur en a ete informe."));
 }
 
 /**

@@ -2003,7 +2003,6 @@
     "Selectionnez le professionnel organisateur de l'evenement.": "Select the event's professional organiser.",
     "Ce compte n'a pas de fiche professionnelle valide : il ne peut pas organiser un Scout Day.": "This account does not have an approved professional profile and cannot organise a Scout Day.",
     "Creation refusee par le RLS Postgres : appliquez la migration 202608240002_admin_authoring_policies.sql, qui autorise l'administration a creer un Scout Day. Sans elle, seule la fiche du professionnel organisateur peut le faire.": "Creation refused by Postgres RLS: apply migration 202608240002_admin_authoring_policies.sql, which allows administrators to create Scout Days. Without it, only the organising professional can do so.",
-    "Scout Day cree en brouillon.": "Scout Day created as a draft.",
     "Aucune ligne modifiee : l'evenement n'existe plus, ou le RLS ne vous laisse pas l'ecrire. Rien n'a ete publie.": "No records changed: the event no longer exists or database access rules prevent editing it. Nothing was published.",
     "Scout Day valide et publie.": "Scout Day approved and published.",
     "Indiquez le motif du refus : l'organisateur le recevra tel quel.": "Enter a rejection reason: the organiser will receive it as written.",
@@ -2412,7 +2411,8 @@
     "Chercher par nom, organisation ou e-mail": "Search by name, organisation or email",
     "Carte en plein ecran": "Full-screen map",
     "Quitter le plein ecran": "Exit full screen",
-    "Telecharger": "Download"
+    "Telecharger": "Download",
+    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day created as a draft. The organiser has been notified."
   },
   "validations": {
     "metaTitle": "Validations",
