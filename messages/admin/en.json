@@ -906,7 +906,6 @@
     "Changer": "Change",
     "Retirer le compte choisi": "Clear the selected account",
     "Chercher un compte par nom ou adresse": "Search an account by name or address",
-    "Tapez au moins deux caracteres.": "Type at least two characters.",
     "Recherche en cours": "Searching",
     "Aucun compte ne correspond.": "No account matches.",
     "Que voulez-vous envoyer ?": "What do you want to send?",
@@ -2406,7 +2405,14 @@
     "{0} / {1} caracteres": "{0} / {1} characters",
     "Ecrivez un texte ou ajoutez un media.": "Write some text or add a media file.",
     "Images jusqu'a 5 Mo · Video MP4 jusqu'a 50 Mo": "Images up to 5 MB · MP4 video up to 50 MB",
-    "Pas de telephone, d'e-mail ni de reseau social : la base les refuse.": "No phone number, e-mail or social handle: the database refuses them."
+    "Pas de telephone, d'e-mail ni de reseau social : la base les refuse.": "No phone number, e-mail or social handle: the database refuses them.",
+    "Aucun professionnel valide ne correspond.": "No valid professional matches.",
+    "Tapez au moins {0} caracteres pour chercher.": "Type at least {0} characters to search.",
+    "Les {0} premiers resultats. Affinez la recherche pour voir les autres.": "The first {0} results. Refine your search to see the others.",
+    "Chercher par nom, organisation ou e-mail": "Search by name, organisation or email",
+    "Carte en plein ecran": "Full-screen map",
+    "Quitter le plein ecran": "Exit full screen",
+    "Telecharger": "Download"
   },
   "validations": {
     "metaTitle": "Validations",

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import { AccountActions } from "@/components/admin/account-actions";
+import { DownloadLink } from "@/components/admin/download-link";
 import { STACKED_ON_MOBILE } from "@/components/admin/table-stack";
 import { ActionButton } from "@/components/admin/action-button";
 import { DefinitionList } from "@/components/admin/definition-list";
@@ -72,7 +73,7 @@ import {
 import { convertedPrice } from "@/lib/currency-conversion";
 import { fetchCurrencyConversion } from "@/lib/queries/platform-settings";
 import { accountAvatarUrl } from "@/lib/queries/profiles";
-import { privateStorageUrl, storageUrl } from "@/lib/supabase/config";
+import { privateStorageUrl, storageDownloadUrl, storageUrl } from "@/lib/supabase/config";
 import { PREMIUM_MONTHS, PREMIUM_UNLIMITED } from "@/lib/premium-grant";
 import { cn } from "@/lib/utils";
 
@@ -902,6 +903,12 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
                       youtube ?? storageUrl("player-videos", video.storage_path as string);
                     const titre = (video.title as string) ?? i18n.t("Sans titre");
                     const thumbnail = video.thumbnail_url as string | null;
+                    // ⚠️ Une video YouTube n'est pas hebergee ici : il n'y a
+                    // rien a telecharger, donc pas de bouton. Un bouton qui
+                    // echoue est pire qu'un bouton absent.
+                    const downloadUrl = youtube
+                      ? null
+                      : storageDownloadUrl("player-videos", video.storage_path as string, titre);
                     return (
                       <TableRow key={String(video.id)}>
                         <TableCell className="md:max-w-72">
@@ -952,6 +959,8 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
                           {i18n.format.formatDate(video.created_at as string)}
                         </TableCell>
                         <TableCell className="text-right">
+                          <span className="inline-flex items-center justify-end gap-2">
+                            {downloadUrl ? <DownloadLink href={downloadUrl} label={i18n.t("Telecharger")} /> : null}
                           <ActionButton
                             variant="destructive"
                             action={deletePlayerVideo.bind(null, String(video.id))}
@@ -963,6 +972,7 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
                             }}
                           >
                             {i18n.t("Supprimer")}</ActionButton>
+                          </span>
                         </TableCell>
                       </TableRow>
                     );
@@ -980,6 +990,11 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
               <ul className="grid grid-cols-2 gap-3 px-4 py-5 sm:grid-cols-3 sm:px-5 lg:grid-cols-4">
                 {content.photos.map((photo) => {
                   const url = privateStorageUrl("player-photos", photo.storage_path);
+                  const downloadUrl = storageDownloadUrl(
+                    "player-photos",
+                    photo.storage_path,
+                    (photo.caption as string | null) ?? null,
+                  );
                   return (
                     <li
                       key={String(photo.id)}
@@ -1008,6 +1023,13 @@ async function ContentView({ profileId, role }: { profileId: string; role: strin
                       <p className="truncate text-[0.6875rem] text-muted-foreground">
                         {(photo.caption as string) ?? i18n.format.formatDate(photo.created_at)}
                       </p>
+                      {downloadUrl ? (
+                        <DownloadLink
+                          href={downloadUrl}
+                          label={i18n.t("Telecharger")}
+                          className="w-full justify-center"
+                        />
+                      ) : null}
                       <ActionButton
                         variant="destructive"
                         className="w-full"

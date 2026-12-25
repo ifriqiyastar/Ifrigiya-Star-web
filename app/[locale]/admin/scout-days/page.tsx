@@ -57,7 +57,7 @@ import {
   fetchPendingScoutDays,
   fetchScoutDayList,
   fetchScoutDayMonth,
-  fetchScoutDayOrganizers,
+  countScoutDayOrganizers,
 } from "@/lib/queries/scout-days";
 import { displayName, fetchProfilesByIds } from "@/lib/queries/profiles";
 import { fetchCountries } from "@/lib/countries-api";
@@ -229,12 +229,16 @@ async function PendingMeta() {
 async function ScoutDayCreate() {
   // Referentiel pays charge cote serveur : meme service que l'app mobile, et
   // pas de dependance au CORS d'un tiers depuis le navigateur.
-  const [organizers, countries] = await Promise.all([
-    fetchScoutDayOrganizers(),
+  // ⚠️ Un COMPTE, pas la liste : l'organisateur se choisit par recherche
+  // (`searchScoutDayOrganizers()`). La page n'a besoin que de savoir s'il
+  // existe au moins un professionnel valide, pour afficher le formulaire ou
+  // l'explication qui tient lieu de refus.
+  const [organizerCount, countries] = await Promise.all([
+    countScoutDayOrganizers(),
     fetchCountries(),
   ]);
 
-  return <ScoutDayDialog organizers={organizers} countries={countries} />;
+  return <ScoutDayDialog hasOrganizers={organizerCount > 0} countries={countries} />;
 }
 
 /**

@@ -133,6 +133,77 @@ export function publicStorageUrl(bucket: string, path: string | null | undefined
  * Convient aussi bien a un `<a href>` qu'a un `<img src>` : le navigateur suit
  * la redirection.
  */
+/**
+ * Le nom sous lequel le fichier arrive sur le disque de l'administrateur.
+ *
+ * ⚠️ **Il part dans un en-tete `Content-Disposition`**, pose par Storage.
+ * Tout ce qui n'est pas une lettre, un chiffre, un point, un tiret, un blanc
+ * ou un souligne est donc retire — un guillemet ou un retour a la ligne dans
+ * une legende de photo saisie par un joueur casserait l'en-tete. Les accents
+ * partent avec (`NFKD` separe la lettre de son signe, le signe n'est pas
+ * retenu) : un en-tete non-ASCII se decode differemment d'un navigateur a
+ * l'autre, et un nom approximatif vaut mieux qu'un telechargement casse.
+ *
+ * L'extension vient TOUJOURS du chemin stocke, jamais du nom demande : c'est
+ * elle qui decide avec quoi le fichier s'ouvre.
+ */
+export function downloadName(path: string, requested: string | null) {
+  const base = path.split("/").pop() || "fichier";
+  const dot = base.lastIndexOf(".");
+  const extension = dot > 0 ? base.slice(dot) : "";
+  const cleaned = (requested ?? "")
+    .normalize("NFKD")
+    .replace(/[^\w .-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  if (!cleaned) return base;
+  return cleaned.toLowerCase().endsWith(extension.toLowerCase()) ? cleaned : cleaned + extension;
+}
+
+/**
+ * La meme chose, mais le navigateur ENREGISTRE le fichier au lieu de
+ * l'afficher.
+ *
+ * ⚠️ **Pourquoi pas un simple `<a download>`** : l'attribut `download` est
+ * ignore des que la cible est d'une AUTRE origine, et une URL signee de
+ * Storage en est une. Le lien se contenterait d'ouvrir l'image dans l'onglet
+ * — un bouton « Telecharger » qui ne telecharge pas. C'est Storage qui pose
+ * l'en-tete `Content-Disposition`, demande par le parametre `download` de
+ * `createSignedUrl()`, et la route `/admin/documents` le relaie.
+ *
+ * `filename` n'est qu'un souhait : la route le nettoie (en-tete HTTP) et lui
+ * recolle l'extension du chemin stocke.
+ */
+export function privateStorageDownloadUrl(
+  bucket: string,
+  path: string | null | undefined,
+  filename?: string | null,
+) {
+  if (!path) return null;
+  return (
+    `/admin/documents?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}` +
+    `&download=${encodeURIComponent(filename?.trim() || "")}`
+  );
+}
+
+/**
+ * Lien de telechargement a partir de la valeur STOCKEE en base, quelle que
+ * soit sa forme (chemin ou URL complete) — pendant de `storageUrl()`.
+ *
+ * ⚠️ Rend `null` pour une adresse externe (une video YouTube, par exemple) :
+ * on ne telecharge pas un media qu'on n'heberge pas, et l'appelant doit
+ * **ne pas afficher de bouton** plutot que d'en afficher un qui echoue.
+ */
+export function storageDownloadUrl(
+  bucket: string,
+  value: string | null | undefined,
+  filename?: string | null,
+) {
+  const path = storagePathOf(bucket, value);
+  return path ? privateStorageDownloadUrl(bucket, path, filename) : null;
+}
+
 export function privateStorageUrl(bucket: string, path: string | null | undefined) {
   if (!path) return null;
   return `/admin/documents?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}`;

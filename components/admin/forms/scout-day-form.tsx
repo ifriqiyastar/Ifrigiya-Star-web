@@ -1,8 +1,11 @@
 "use client";
 
+import * as React from "react";
+
 import { useAdminTranslations } from "@/lib/i18n/admin-client";
 import { CalendarDaysIcon, FunnelIcon, MapPinIcon, TicketIcon, UserIcon } from "lucide-react";
 
+import { AccountPicker, type Account } from "@/components/admin/account-picker";
 import { Field, FieldGrid } from "@/components/admin/forms/field";
 import { CountryCitySelect } from "@/components/admin/country-city-select";
 import { PlacePicker } from "@/components/admin/place-picker";
@@ -11,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { saveScoutDay } from "@/lib/actions/scout-days";
+import { saveScoutDay, searchScoutDayOrganizers } from "@/lib/actions/scout-days";
 import type { Country } from "@/lib/countries-api";
 import { FOOTBALL_POSITIONS, type EligibilityCriteria } from "@/lib/football";
 import { PLAYER_LEVEL } from "@/lib/labels";
@@ -38,12 +41,6 @@ export type ScoutDayFormValue = {
   is_paid?: boolean | null;
   price_amount?: number | null;
   price_currency?: string | null;
-};
-
-export type ScoutDayOrganizer = {
-  id: string;
-  contact_full_name: string | null;
-  organization_name: string | null;
 };
 
 /**
@@ -142,17 +139,25 @@ function Chip({
   );
 }
 
+/** Ce que `searchScoutDayOrganizers()` rend au plus. Ici pour que l'ecran
+ *  puisse dire que la liste est coupee — les deux doivent s'accorder. */
+const ORGANIZER_PAGE_SIZE = 12;
+
 export function ScoutDayForm({
   value,
-  organizers = [],
+  hasOrganizers = false,
   countries = [],
   submitLabel,
   onSuccess,
   onCancel,
 }: {
   value?: ScoutDayFormValue;
-  /** Professionnels valides pouvant porter l'evenement (creation seulement). */
-  organizers?: ScoutDayOrganizer[];
+  /**
+   * Existe-t-il au moins un professionnel valide ? **Un booleen, pas une
+   * liste** : l'organisateur se cherche au fil de la frappe plutot que de
+   * voyager en entier dans la page (voir `searchScoutDayOrganizers`).
+   */
+  hasOrganizers?: boolean;
   /** Referentiel pays, charge cote serveur (meme service que l'app mobile). */
   countries?: Country[];
   submitLabel: string;
@@ -161,6 +166,11 @@ export function ScoutDayForm({
   onCancel?: () => void;
 }) {
   const i18n = useAdminTranslations();
+
+  // L'organisateur retenu. Il vit en etat parce que le champ reel est cache :
+  // ce qui s'affiche est une fiche, ce qui part dans le `FormData` est son
+  // identifiant.
+  const [organizer, setOrganizer] = React.useState<Account | null>(null);
 
   const criteria: EligibilityCriteria = value?.eligibility_criteria ?? {};
   const editing = Boolean(value?.id);
@@ -203,7 +213,7 @@ export function ScoutDayForm({
         {/* Un `select` requis et vide bloque l'envoi du formulaire sans rien
             dire : le navigateur refuse de soumettre et le clic parait sans
             effet. On explique plutot la cause. */}
-        {withOrganizer && organizers.length === 0 ? (
+        {withOrganizer && !hasOrganizers ? (
           <Section step={step(0)} icon={UserIcon} title={i18n.t("Organisateur")}>
             <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs leading-relaxed text-destructive">
               {i18n.t("Aucun professionnel valide n'est disponible : un Scout Day est porte par un compte professionnel dont le dossier est")} <strong>{i18n.t("valide")}</strong>
@@ -211,23 +221,47 @@ export function ScoutDayForm({
           </Section>
         ) : null}
 
-        {withOrganizer && organizers.length > 0 ? (
+        {withOrganizer && hasOrganizers ? (
           <Section
             step={step(0)}
             icon={UserIcon}
             title={i18n.t("Organisateur")}
             hint={i18n.t("L'evenement portera son nom. Qui l'a reellement saisi reste tracable cote administration.")}
           >
-            <Field label={i18n.t("Professionnel organisateur")} htmlFor="organizer_id">
-              <NativeSelect id="organizer_id" name="organizer_id" required>
-                <option value="">{i18n.t("Selectionner un organisateur")}</option>
-                {organizers.map((organizer) => (
-                  <option key={organizer.id} value={organizer.id}>
-                    {organizer.contact_full_name ?? i18n.t("Professionnel")}
-                    {organizer.organization_name ? ` — ${organizer.organization_name}` : ""}
-                  </option>
-                ))}
-              </NativeSelect>
+            {/* ⚠️⚠️ **Une recherche, plus une liste deroulante.** Le
+                `<select>` natif portait jusqu'a mille professionnels : il ne
+                se parcourait pas, il obligeait la page a les serialiser tous
+                a chaque ouverture, et sa limite etait **muette** — au-dela,
+                un compte devenait simplement impossible a designer sans un
+                mot a l'ecran. Meme composant que la diffusion de
+                notifications, qui a paye le meme defaut.
+                ⚠️ Le champ reellement soumis est cache et s'appelle
+                `organizer_id` : le contrat du Server Action ne change pas.
+                ⚠️ Pas de `required` possible sur un champ cache — un envoi
+                sans organisateur est refuse cote serveur, avec sa phrase
+                (« Selectionnez le professionnel organisateur… »), ce qui vaut
+                mieux qu'un formulaire qui refuse de partir sans rien dire. */}
+            {/* Pas de `hint` : l'invite du champ dit deja ou la recherche
+                cherche, et le repeter dessous ajoute une ligne a lire sans
+                ajouter une information. */}
+            <Field label={i18n.t("Professionnel organisateur")}>
+              <AccountPicker
+                name="organizer_id"
+                value={organizer?.id ?? ""}
+                selected={organizer}
+                onSelect={setOrganizer}
+                search={searchScoutDayOrganizers}
+                placeholder={i18n.t("Chercher par nom, organisation ou e-mail")}
+                emptyLabel={i18n.t("Aucun professionnel valide ne correspond.")}
+                /* ⚠️ Zero : le panneau s'ouvre sur une premiere liste au lieu
+                   de « tapez deux caracteres ». Un administrateur ne connait
+                   pas forcement le nom qu'il cherche — il reconnait une
+                   organisation quand il la voit. L'annuaire professionnel se
+                   compte en centaines, pas en dizaines de milliers comme
+                   `profiles` : la requete a vide reste une page de douze. */
+                minChars={0}
+                pageSize={ORGANIZER_PAGE_SIZE}
+              />
             </Field>
           </Section>
         ) : null}

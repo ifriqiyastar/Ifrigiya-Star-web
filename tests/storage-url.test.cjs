@@ -30,7 +30,7 @@ function load() {
   return sandbox.module.exports;
 }
 
-const { storagePathOf, storageUrl, publicStorageUrl } = load();
+const { storagePathOf, storageUrl, publicStorageUrl, downloadName, storageDownloadUrl } = load();
 
 test('une URL publique complete redevient un chemin', () => {
   // La forme reellement stockee par l'app mobile dans profile_photo_url.
@@ -101,4 +101,59 @@ test("le bucket demande est respecte : on ne coupe pas sur celui d'un autre", ()
   // d'`avatars` : on ne doit pas le decouper sur le mauvais marqueur.
   const stored = `${PROJECT}/storage/v1/object/public/post-media/uid/a.png`;
   assert.equal(storagePathOf('avatars', stored), null);
+});
+
+
+// =====================================================================
+// LE TELECHARGEMENT D'UN MEDIA PAR L'ADMINISTRATION
+// =====================================================================
+// `downloadName()` alimente un en-tete HTTP `Content-Disposition`, pose par
+// Storage. Ce que ces tests gardent, c'est qu'une legende de photo ECRITE
+// PAR UN JOUEUR ne puisse pas s'y glisser.
+
+test("un nom demande garde l'extension du chemin stocke", () => {
+  assert.equal(downloadName('uid/abc123.jpg', 'Match amical'), 'Match amical.jpg');
+});
+
+test("l'extension n'est pas doublee quand le nom la porte deja", () => {
+  assert.equal(downloadName('uid/abc123.mp4', 'resume.mp4'), 'resume.mp4');
+});
+
+test('sans nom demande, on retombe sur le fichier stocke', () => {
+  assert.equal(downloadName('uid/abc123.jpg', null), 'abc123.jpg');
+  assert.equal(downloadName('uid/abc123.jpg', '   '), 'abc123.jpg');
+});
+
+test("⚠️ un guillemet ou un saut de ligne ne peut pas casser l'en-tete", () => {
+  const name = downloadName('uid/a.jpg', 'x"; filename="vole.exe\r\nX-Injecte: 1');
+  assert.ok(!name.includes('"'), name);
+  assert.ok(!/[\r\n]/.test(name), name);
+  assert.ok(name.endsWith('.jpg'), 'l extension vient du chemin, pas du nom demande');
+});
+
+test('⚠️ les accents partent : un en-tete non-ASCII se decode mal selon le navigateur', () => {
+  const name = downloadName('uid/a.jpg', 'Été à Béja');
+  assert.ok(/^[\x00-\x7F]*$/.test(name), name);
+  assert.ok(name.endsWith('.jpg'), name);
+});
+
+test('un nom tres long est coupe', () => {
+  const name = downloadName('uid/a.jpg', 'x'.repeat(500));
+  assert.ok(name.length <= 84, `${name.length} caracteres`);
+});
+
+test('storageDownloadUrl passe par la route admin, avec le parametre download', () => {
+  const url = storageDownloadUrl('player-photos', 'uid/a.png', 'Portrait');
+  assert.ok(url.startsWith('/admin/documents?'), url);
+  assert.ok(url.includes('bucket=player-photos'), url);
+  assert.ok(url.includes('download=Portrait'), url);
+});
+
+test("⚠️ TEMOIN : une adresse EXTERNE ne rend aucun lien de telechargement", () => {
+  // Une video YouTube n'est pas hebergee ici. Sans ce `null`, l ecran
+  // afficherait un bouton « Telecharger » qui ne peut pas aboutir.
+  assert.equal(
+    storageDownloadUrl('player-videos', 'https://www.youtube.com/watch?v=aaaaaaaaaaa', 'x'),
+    null,
+  );
 });

@@ -6,11 +6,7 @@ import { useAdminTranslations } from "@/lib/i18n/admin-client";
 import * as React from "react";
 import { CalendarPlusIcon, PencilIcon, PlusIcon } from "lucide-react";
 
-import {
-  ScoutDayForm,
-  type ScoutDayFormValue,
-  type ScoutDayOrganizer,
-} from "@/components/admin/forms/scout-day-form";
+import { ScoutDayForm, type ScoutDayFormValue } from "@/components/admin/forms/scout-day-form";
 import { Button } from "@/components/ui/button";
 import type { Country } from "@/lib/countries-api";
 import {
@@ -24,11 +20,13 @@ import {
 
 export function ScoutDayDialog({
   value,
-  organizers,
+  hasOrganizers,
   countries,
 }: {
   value?: ScoutDayFormValue;
-  organizers?: ScoutDayOrganizer[];
+  /** Existe-t-il au moins un professionnel valide ? Le formulaire l'explique
+   *  s'il n'y en a aucun ; la liste, elle, se cherche. */
+  hasOrganizers?: boolean;
   countries?: Country[];
 }) {
   const i18n = useAdminTranslations();
@@ -78,7 +76,7 @@ export function ScoutDayDialog({
         </DialogHeader>
         <ScoutDayForm
           value={value}
-          organizers={organizers}
+          hasOrganizers={hasOrganizers}
           countries={countries}
           submitLabel={editing ? i18n.t("Enregistrer les modifications") : i18n.t("Creer en brouillon")}
           onSuccess={close}

@@ -135,17 +135,24 @@ export const fetchScoutDayMonth = cache(async function fetchScoutDayMonth(
 });
 
 /**
- * Les organisateurs proposes a la creation : seuls les comptes professionnels
- * valides peuvent porter un evenement (cle etrangere vers
- * `professional_profiles`).
+ * Y a-t-il seulement un professionnel capable de porter un evenement ?
+ *
+ * ⚠️⚠️ **Un COMPTE, pas la liste.** Cette fonction rendait jusqu'a mille
+ * lignes de `professional_profiles`, serialisees dans la page a chaque
+ * ouverture de l'ecran Scout Days, pour alimenter un `<select>` natif. Le
+ * choix se fait desormais par recherche cote serveur
+ * (`searchScoutDayOrganizers()`), et la page n'a plus besoin que de savoir
+ * s'il faut afficher le formulaire ou l'explication « aucun professionnel
+ * valide ».
+ *
+ * `head: true` ne transfere aucune ligne : seul l'en-tete `Content-Range`
+ * revient.
  */
-export const fetchScoutDayOrganizers = cache(async function fetchScoutDayOrganizers() {
+export const countScoutDayOrganizers = cache(async function countScoutDayOrganizers() {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { count } = await supabase
     .from("professional_profiles")
-    .select("id, contact_full_name, organization_name")
-    .eq("status", "valide")
-    .order("contact_full_name")
-    .limit(1000);
-  return data ?? [];
+    .select("id", { count: "exact", head: true })
+    .eq("status", "valide");
+  return count ?? 0;
 });

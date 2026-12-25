@@ -4,7 +4,7 @@ import { useAdminTranslations } from "@/lib/i18n/admin-client";
 
 
 import * as React from "react";
-import { MapPinIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
+import { MaximizeIcon, MapPinIcon, MinimizeIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,53 @@ export function PlacePicker({
   );
   const frame = React.useRef<HTMLDivElement>(null);
   const drag = React.useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [full, setFull] = React.useState(false);
+  // ⚠️ Le bouton n'apparait que si le navigateur sait le faire. Un bouton qui
+  // ne fait rien est pire qu'un bouton absent, et `fullscreenEnabled` est faux
+  // dans une iframe sans `allow="fullscreen"` — ce qui ne se devine pas.
+  //
+  // ⚠️ `useSyncExternalStore` et non un `setState` dans un effet : la regle
+  // « cascading renders » du depot l'interdit (eslint le refuse), et ce
+  // detour-ci donne en prime un rendu serveur juste — `false` cote serveur,
+  // la vraie valeur des l'hydratation, sans divergence.
+  const canFull = React.useSyncExternalStore(
+    () => () => {},
+    () => document.fullscreenEnabled,
+    () => false,
+  );
+
+  React.useEffect(() => {
+    const onChange = () => setFull(document.fullscreenElement === frame.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  // ⚠️⚠️ **Echap doit sortir du plein ecran SANS fermer la fenetre du
+  // formulaire.** Le navigateur consomme la touche pour sortir du plein ecran,
+  // mais rien ne le garantit partout : si l'evenement atteignait le dialogue,
+  // un Scout Day a moitie saisi serait perdu pour avoir quitte la carte. On
+  // l'arrete a la capture, au plus tot, et seulement tant qu'on est en plein
+  // ecran.
+  React.useEffect(() => {
+    if (!full) return;
+    const swallow = (event: KeyboardEvent) => {
+      if (event.key === "Escape") event.stopPropagation();
+    };
+    document.addEventListener("keydown", swallow, true);
+    return () => document.removeEventListener("keydown", swallow, true);
+  }, [full]);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    // Le refus est possible (geste non fiable, politique de permissions) :
+    // l'etat reste ce qu'il est, il ne s'invente pas un plein ecran absent.
+    void frame.current?.requestFullscreen().catch((error) => {
+      console.warn("place-picker: requestFullscreen refuse", error);
+    });
+  };
 
   React.useEffect(() => {
     const element = frame.current;
@@ -172,7 +219,13 @@ export function PlacePicker({
         onMouseLeave={() => {
           drag.current = null;
         }}
-        className="relative h-64 w-full cursor-crosshair overflow-hidden rounded-xl border border-border bg-background select-none"
+        className={cn(
+          "relative cursor-crosshair overflow-hidden bg-background select-none",
+          // ⚠️ En plein ecran, les dimensions de l'auteur l'emportent sur
+          // celles du navigateur : garder `h-64` laisserait une carte de
+          // 256 px au milieu d'un ecran noir. C'est le piege de cette API.
+          full ? "h-screen w-screen rounded-none border-0" : "h-64 w-full rounded-xl border border-border",
+        )}
         role="application"
         aria-label={i18n.t("Carte : cliquer pour placer le point de rendez-vous")}
       >
@@ -205,6 +258,20 @@ export function PlacePicker({
         ) : null}
 
         <div className="absolute top-2 right-2 flex flex-col gap-1">
+          {/* Le plein ecran d'abord : c'est le geste qui rend les autres
+              utiles. Placer un point au metre pres dans une boite de 256 px
+              au fond d'une fenetre de formulaire demandait de zoomer, de
+              faire glisser, et de recommencer. */}
+          {canFull ? (
+            <button
+              type="button"
+              aria-label={full ? i18n.t("Quitter le plein ecran") : i18n.t("Carte en plein ecran")}
+              onClick={toggleFull}
+              className="flex size-7 items-center justify-center rounded-md bg-card/90 text-foreground ring-1 ring-white/10 hover:bg-accent"
+            >
+              {full ? <MinimizeIcon className="size-3.5" /> : <MaximizeIcon className="size-3.5" />}
+            </button>
+          ) : null}
           {[
             { label: i18n.t("Zoom avant"), icon: PlusIcon, delta: 1 },
             { label: i18n.t("Zoom arriere"), icon: MinusIcon, delta: -1 },
@@ -224,6 +291,18 @@ export function PlacePicker({
             </button>
           ))}
         </div>
+
+        {/* ⚠️ En plein ecran, la ligne de coordonnees et sa consigne restent
+            dehors, donc invisibles : on les redit ici. Sans ca, le mode qui
+            sert a viser juste est le seul ou l'on ne voit pas ce qu'on a
+            vise. */}
+        {full ? (
+          <p className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/70 px-2 py-1 text-xs text-foreground tabular-nums">
+            {marker
+              ? `${marker.latitude.toFixed(5)}, ${marker.longitude.toFixed(5)}`
+              : i18n.t("Cliquez sur la carte pour placer le point (facultatif).")}
+          </p>
+        ) : null}
 
         <p className="pointer-events-none absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[9px] text-muted-foreground">
           © Esri © OpenStreetMap

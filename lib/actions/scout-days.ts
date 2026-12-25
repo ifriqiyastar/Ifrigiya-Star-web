@@ -12,6 +12,9 @@ import { logAdminAction, requirePermission } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { makeErrors, fail, ok, type ActionResult } from "@/lib/actions/result";
 import { cleanCriteria, type EligibilityCriteria } from "@/lib/football";
+import { likeTerm, orSearchClause } from "@/lib/queries/search-term";
+import { accountAvatarUrl, signAvatarUrls } from "@/lib/queries/profiles";
+import { PROFESSIONAL_TYPE } from "@/lib/labels";
 import type { RegistrationStatus, ScoutDayStatus } from "@/lib/labels";
 
 /** Actions §12.3 — validation / moderation des Scout Days et des inscriptions. */
@@ -397,4 +400,157 @@ export async function setRegistrationStatus(
   });
   REFRESH();
   return ok(i18n.t("Inscription : {0}.", { "0": i18n.labels.label(REGISTRATION_STATUS, status) }));
+}
+
+/**
+ * Une entree de la liste d'organisateurs. Meme forme que celle du choix de
+ * compte (`AccountPicker`), qui l'affiche.
+ */
+export type ScoutDayOrganizerOption = {
+  id: string;
+  name: string;
+  email: string | null;
+  role: string;
+  subtitle: string;
+  /** Vignette signee, ou `null` si le compte n'a pas de photo. */
+  photoUrl: string | null;
+};
+
+/**
+ * Les colonnes ou la recherche d'organisateur cherche le terme tape.
+ * ⚠️ Pas exportee : un module « use server » n'exporte que des fonctions
+ * asynchrones, et un `export const` ici rend le fichier entier sans exports
+ * (piege deja paye dans `email-template.ts`, garde par
+ * `tests/server-actions.test.cjs`).
+ */
+const ORGANIZER_SEARCH_COLUMNS = ["contact_full_name", "organization_name"] as const;
+
+/** Les colonnes lues sur chaque organisateur propose. */
+const ORGANIZER_COLUMNS = "id, contact_full_name, organization_name, professional_type, photo_url";
+
+type OrganizerRow = {
+  id: string;
+  contact_full_name: string | null;
+  organization_name: string | null;
+  professional_type: string | null;
+  photo_url: string | null;
+};
+
+/** Taille d'une page de resultats. ⚠️ Doit valoir `ORGANIZER_PAGE_SIZE` du
+ *  formulaire, qui s'en sert pour annoncer que la liste est coupee. */
+const ORGANIZER_PAGE_SIZE = 12;
+
+/**
+ * Les organisateurs possibles, cherches au fil de la frappe.
+ *
+ * ⚠️⚠️ **Remplace une liste deroulante qui portait jusqu'a mille comptes.**
+ * `fetchScoutDayOrganizers()` serialisait tout le repertoire professionnel
+ * dans la page a chaque ouverture de l'ecran, pour un `<select>` qui ne se
+ * parcourait pas — il fallait deviner l'ordre alphabetique et faire defiler.
+ * Et sa limite de 1 000 etait **muette** : le mille-et-unieme professionnel
+ * devenait simplement impossible a designer, sans un mot a l'ecran. Meme
+ * remede qu'a la diffusion de notifications, et meme composant.
+ *
+ * ⚠️ La recherche porte sur le **nom du contact** et le **nom de
+ * l'organisation**, et sur rien d'autre : `professional_profiles` n'a pas de
+ * colonne `email` (verifie sur la base, elle repond `42703`). L'invite du
+ * champ le dit, sinon on cherche une adresse dans le vide.
+ *
+ * ⚠️ `status = 'valide'` reste le filtre : la cle etrangere
+ * `scout_days.organizer_id` vise `professional_profiles(id)`, et la regle
+ * metier veut un dossier actif. Depuis les migrations mobiles `0136`/`0137`,
+ * « valide » veut dire « compte actif », pas « dossier controle ».
+ */
+export async function searchScoutDayOrganizers(query: string): Promise<ScoutDayOrganizerOption[]> {
+  await requirePermission("events.manage");
+
+  const term = query.trim();
+
+  const i18n = await getRequestAdminI18n();
+  const supabase = await createClient();
+
+  // ⚠️ Un terme vide n'est PAS un refus : il rend la premiere page de
+  // l'annuaire. Le panneau s'ouvre alors sur des noms a choisir plutot que
+  // sur la consigne « tapez deux caracteres », qui oblige a toucher deux fois
+  // pour ne rien voir.
+  let byName = supabase
+    .from("professional_profiles")
+    .select(ORGANIZER_COLUMNS)
+    .eq("status", "valide");
+  if (term) byName = byName.or(orSearchClause(ORGANIZER_SEARCH_COLUMNS, term));
+
+  // ⚠️⚠️ **L'ADRESSE N'EST PAS SUR `professional_profiles`** — sondee sur la
+  // base, la colonne repond `42703`. Elle vit sur `profiles`, et les deux
+  // tables partagent l'identifiant du compte. Chercher par e-mail demande
+  // donc une seconde requete, pas une colonne de plus dans le `or(...)` : l'y
+  // ajouter aurait rendu `42703` sur CHAQUE frappe, c'est-a-dire une
+  // recherche qui ne rend plus rien du tout.
+  const [named, byEmail] = await Promise.all([
+    byName.order("contact_full_name").limit(ORGANIZER_PAGE_SIZE),
+    term
+      ? supabase
+          .from("profiles")
+          .select("id, email")
+          .ilike("email", likeTerm(term))
+          .limit(ORGANIZER_PAGE_SIZE)
+      : Promise.resolve({ data: [] as { id: string; email: string | null }[] }),
+  ]);
+
+  const rows = [...((named.data ?? []) as OrganizerRow[])];
+  const seen = new Set(rows.map((row) => row.id));
+  // Les comptes trouves par leur adresse et pas deja par leur nom : une
+  // requete de plus, et seulement s'il y en a.
+  const missing = (byEmail.data ?? []).map((row) => row.id as string).filter((id) => !seen.has(id));
+  if (missing.length) {
+    const { data } = await supabase
+      .from("professional_profiles")
+      .select(ORGANIZER_COLUMNS)
+      .eq("status", "valide")
+      .in("id", missing)
+      .limit(ORGANIZER_PAGE_SIZE);
+    for (const row of (data ?? []) as OrganizerRow[]) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(row);
+    }
+  }
+
+  const page = rows.slice(0, ORGANIZER_PAGE_SIZE);
+  if (!page.length) return [];
+
+  // L'adresse de chaque ligne retenue : elle s'affiche, donc il faut aussi
+  // celle des comptes trouves par leur nom. Une seule demande pour la page.
+  const emails = new Map<string, string | null>(
+    (byEmail.data ?? []).map((row) => [row.id as string, (row.email as string | null) ?? null]),
+  );
+  const unknown = page.map((row) => row.id).filter((id) => !emails.has(id));
+  if (unknown.length) {
+    const { data } = await supabase.from("profiles").select("id, email").in("id", unknown);
+    for (const row of data ?? []) emails.set(row.id as string, (row.email as string | null) ?? null);
+  }
+
+  // ⚠️ Les vignettes sont SIGNEES, en une seule demande : `avatars` est prive
+  // depuis la migration mobile `0051`, et l'URL publique stockee en base rend
+  // 400 — une image vide, sans la moindre erreur.
+  const signed = await signAvatarUrls(
+    supabase,
+    page.map((row) => row.photo_url),
+  );
+
+  return page.map((row) => {
+    const organization = row.organization_name?.trim() || null;
+    const type = row.professional_type
+      ? i18n.labels.label(PROFESSIONAL_TYPE, row.professional_type)
+      : null;
+    return {
+      id: row.id,
+      name: row.contact_full_name?.trim() || organization || i18n.t("Professionnel"),
+      email: emails.get(row.id) ?? null,
+      role: "",
+      // Ce qui distingue deux homonymes : pour qui ils travaillent, et a
+      // quel titre.
+      subtitle: [organization, type].filter(Boolean).join(" · "),
+      photoUrl: (row.photo_url && signed.get(row.photo_url)) || accountAvatarUrl(null, row.photo_url),
+    };
+  });
 }

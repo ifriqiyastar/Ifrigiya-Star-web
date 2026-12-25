@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { downloadName } from "@/lib/supabase/config";
 
 /**
  * Ouverture d'une piece justificative stockee dans un bucket **prive**.
@@ -66,10 +67,21 @@ export async function GET(request: NextRequest) {
   // pas. La piece de ce projet fait 1758 px de large et ressort inchangee —
   // on ne veut pas degrader le numero d'un document qu'il faut lire. Seules
   // les photos reellement plus larges que 2500 px sont reduites.
-  const transcode = /\.(heic|heif)$/i.test(path);
+  //
+  // ⚠️ **Un telechargement ne transcode JAMAIS.** Storage ne sait pas faire
+  // les deux a la fois, et surtout : ce qu'un administrateur enregistre doit
+  // etre le fichier D'ORIGINE, pas une version re-encodee par un add-on.
+  // Une piece qu'on garde comme preuve ne se recompresse pas en chemin.
+  const wantsDownload = request.nextUrl.searchParams.has("download");
+  const transcode = !wantsDownload && /\.(heic|heif)$/i.test(path);
+  const options = wantsDownload
+    ? { download: downloadName(path, request.nextUrl.searchParams.get("download")) }
+    : transcode
+      ? { transform: { width: 2500, quality: 90 } }
+      : undefined;
   let { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path, EXPIRY_SECONDS, transcode ? { transform: { width: 2500, quality: 90 } } : undefined);
+    .createSignedUrl(path, EXPIRY_SECONDS, options);
 
   // L'add-on peut etre absent d'un autre projet : on retombe alors sur le
   // fichier d'origine. Il ne s'affichera pas hors Safari, mais l'apercu le
