@@ -4,6 +4,7 @@ import * as React from "react";
 import { EyeIcon, ImageIcon } from "lucide-react";
 
 import { BrandMark } from "@/components/admin/brand-mark";
+import { extractYouTubeId, youTubeThumbnail } from "@/lib/youtube";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,10 +48,13 @@ function asTrigger(trigger: React.ReactNode): React.ReactElement {
 export function FeedPostPreviewDialog({
   content,
   previewUrl,
+  mediaType,
   createdAtLabel,
   notVisibleLabel,
 }: {
   content: string | null;
+  /** `posts.media_type` — il decide du cadre, 4:3 pour une photo, 16:9 pour une video. */
+  mediaType?: string | null;
   /** Vignette DEJA signee par la page : ce composant est client, il ne signe rien. */
   previewUrl: string | null;
   createdAtLabel: string;
@@ -96,7 +100,41 @@ export function FeedPostPreviewDialog({
             <p className="whitespace-pre-wrap text-sm">{content}</p>
           ) : null}
 
-          {previewUrl ? (
+          {mediaType === "lien" && previewUrl ? (
+            /* ⚠️ Un lien YouTube n'est pas un fichier : on montre la vignette
+               publique de YouTube, dans le cadre 16:9 que `post-card.tsx`
+               donne aux vidéos. Un `<video src="https://youtube.com/…">`
+               n'afficherait rien du tout. */
+            (() => {
+              const id = extractYouTubeId(previewUrl);
+              return id ? (
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block overflow-hidden rounded-lg border"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={youTubeThumbnail(id)}
+                    alt=""
+                    className="block aspect-video w-full object-cover"
+                  />
+                </a>
+              ) : null;
+            })()
+          ) : previewUrl && mediaType === "video" ? (
+            /* ⚠️ `aspect-video` (16:9) : `post-card.tsx` donne aux VIDEOS une
+               tuile 16:9 avec vignette et disque de lecture, pas le 4:3 des
+               photos. Reutiliser le cadre des photos ici rendrait l'apercu
+               faux pour toute publication video. */
+            <video
+              src={previewUrl}
+              controls
+              playsInline
+              className="block aspect-video w-full rounded-lg border bg-black object-cover"
+            />
+          ) : previewUrl ? (
             /* ⚠️⚠️ **`aspect-[4/3]` + `object-cover` — C'EST LE CADRE DE
                L'APPLICATION, PAS UN CHOIX DE MISE EN PAGE.** `PostCard`
                (mobile) pose `aspectRatio: 4/3` avec `contentFit="cover"` :
@@ -114,7 +152,9 @@ export function FeedPostPreviewDialog({
           ) : content?.trim() ? null : (
             <div className="flex items-center gap-2 rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
               <ImageIcon className="size-4" />
-              {i18n.t("(photo seule)")}
+              {mediaType === "video" || mediaType === "lien"
+                ? i18n.t("(video seule)")
+                : i18n.t("(photo seule)")}
             </div>
           )}
         </div>

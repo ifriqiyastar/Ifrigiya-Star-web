@@ -7,6 +7,7 @@ import { getRequestAdminI18n } from "@/lib/i18n/admin";
 import { logAdminAction, requirePermission } from "@/lib/auth";
 import { publicStorageUrl } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { canonicalYouTubeUrl, extractYouTubeId } from "@/lib/youtube";
 import {
   MAX_POST_CONTENT,
 } from "@/lib/feed-post-shared";
@@ -65,36 +66,79 @@ const REFRESH = () => {
 /** Le bucket d'arrivee, lisible par tout compte connecte (0051). */
 const POST_BUCKET = "post-media";
 /** Le bucket des galeries joueurs, prive et reserve (0015, 0048). */
-/**
- * Ce qu'on accepte de deposer au fil.
+/* ---------------------------------------------------------------------
+ * ⚠️⚠️ LES BORNES DE TAILLE ET DE TYPE NE SONT PLUS ICI — ET IL FAUT SAVOIR
+ * OU ELLES SONT PASSEES.
  *
- * ⚠️ `image/*` serait trop large : le bucket est servi a toute
- * l'application, et un SVG y serait un vecteur de script. On nomme donc les
- * formats, un par un.
- */
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
-const EXTENSION_BY_TYPE: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-};
+ * Depuis que le depot se fait cote NAVIGATEUR (pour la barre de
+ * progression), le fichier est deja dans le bucket quand cette action le
+ * voit : le refuser ici ne libererait pas l'octet deja ecrit. Les trois
+ * couches, dans l'ordre ou elles agissent :
+ *
+ *   1. `lib/upload-media.ts` refuse avant d'envoyer — confort, pour ne pas
+ *      faire monter 50 Mo et les rejeter a l'arrivee. **Ce n'est pas un
+ *      peage** : un client modifie le contourne (CDC §10.1) ;
+ *   2. ⚠️ **LE BUCKET `post-media` — c'est LUI le vrai verrou.** RELEVE sur
+ *      le projet live le 2026-12-24 (`GET /storage/v1/bucket`) :
+ *
+ *          file_size_limit    = 50 Mo  (releve apres relevement par le client)
+ *          allowed_mime_types = image/jpeg, image/png, image/webp,
+ *                               image/heic, image/heif, image/gif,
+ *                               video/mp4, video/quicktime,
+ *                               video/webm, video/3gpp,
+ *                               application/octet-stream
+ *
+ *      ⚠️ Ces valeurs sont MESUREES, pas supposees, et elles ONT bouge :
+ *      le bucket etait a 25 Mo, le code annoncait 50, et le depot echouait
+ *      sur « The object exceeded the maximum allowed size » APRES l'attente.
+ *      Le client a porte le bucket a 50 ; les deux doivent rester d'accord ;
+ *   3. `validateMediaPath()` ci-dessous refuse de RATTACHER un media qu'on
+ *      ne possede pas, ou dont l'extension n'est pas prevue.
+ *
+ * ⚠️ **Le bucket est plus PERMISSIF que ce code sur deux points, et c'est
+ * volontaire** : il accepte `image/heic`/`heif` (ce que produit un iPhone)
+ * et `video/quicktime`/`webm`/`3gpp`. On ne les propose pas — le HEIC ne
+ * s'affiche pas dans un navigateur, donc ni l'apercu ni le recadreur ne
+ * fonctionneraient ; le WebM ne se lit pas sur iOS ; et le MOV n'a jamais
+ * ete verifie sur un vrai Android. Elargir ici demande de verifier d'abord,
+ * pas l'inverse.
+ *
+ * ⚠️ L'arithmetique a garder sous les yeux : ~1 Go de fichiers pour TOUT le
+ * projet — photos de joueurs, pieces d'identite, justificatifs, medias du
+ * fil. A 50 Mo la publication, **vingt videos remplissent le quota**.
+ * --------------------------------------------------------------------- */
 
 /**
- * ⚠️ Le vrai mur de ce projet n'est pas la base, c'est le quota de STOCKAGE
- * de l'offre Supabase (~1 Go en gratuit). Une publication d'administration
- * n'a aucune raison de peser plus qu'une photo de telephone recadree.
+ * Valide un chemin de media DEJA DEPOSE par le navigateur et en deduit son
+ * type.
+ *
+ * ⚠️⚠️ **ON NE FAIT CONFIANCE NI AU CHEMIN NI AU TYPE ANNONCE.** Depuis que
+ * le depot se fait cote navigateur (pour la barre de progression), le client
+ * pourrait envoyer n'importe quelle chaine. Deux gardes :
+ *
+ *   1. le chemin DOIT commencer par l'identifiant de l'appelant. Sans cela,
+ *      un administrateur pourrait publier le media d'un autre — et, pire,
+ *      faire pointer une publication vers un fichier qu'il ne possede pas ;
+ *   2. le type est deduit de l'EXTENSION, pas d'un champ de formulaire :
+ *      `media_type` commande le rendu cote application (tuile 16:9 pour une
+ *      video, cadre 4:3 pour une photo), et se tromper n'affiche rien.
+ *
+ * ⚠️ La policy `post_media_owner_write` refuse deja l'ecriture hors du
+ * dossier de l'auteur : ce controle-ci empeche de REFERENCER ce qu'on n'a
+ * pas depose, ce que la policy ne regarde pas.
  */
-const MAX_IMAGE_MB = 5;
-const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024;
-
-/* ⚠️ `searchFeedPlayers`, `fetchFeedPlayer` et `fetchFeedPlayerPhotos` ont
-   ete RETIREES le 2026-12-24 (decision client) : le composeur ne passe plus
-   par un joueur pour trouver une image, l'administration depose la sienne.
-   Elles n'avaient aucun autre appelant — verifie avant retrait. Avec elles
-   disparait la recopie `player-photos` -> `post-media`, qui n'avait de
-   raison d'etre que parce que `player-photos` est illisible des joueurs. */
+function validateMediaPath(
+  path: string,
+  userId: string,
+): { ok: true; kind: "photo" | "video" } | { ok: false } {
+  if (!path.startsWith(`${userId}/`)) return { ok: false };
+  // Pas de remontee de dossier, pas de chemin a rallonge.
+  if (path.includes("..") || path.split("/").length !== 2) return { ok: false };
+  const extension = path.split(".").pop()?.toLowerCase() ?? "";
+  if (["jpg", "jpeg", "png", "webp", "gif"].includes(extension)) return { ok: true, kind: "photo" };
+  if (extension === "mp4") return { ok: true, kind: "video" };
+  return { ok: false };
+}
 
 /**
  * Publie au fil : un TEXTE libre et, facultativement, une IMAGE deposee par
@@ -111,13 +155,13 @@ export async function publishFeedPost(form: FormData): Promise<ActionResult> {
   const supabase = await createClient();
 
   const content = String(form.get("content") ?? "").trim();
-  const photo = form.get("photo");
-  const file = photo instanceof File && photo.size > 0 ? photo : null;
+  const mediaPath = String(form.get("mediaPath") ?? "").trim();
+  const youtubeUrl = String(form.get("youtubeUrl") ?? "").trim();
 
   // Un bouton mort sans explication est pire qu'un refus explique : on laisse
   // publier, puis on dit ce qui manque.
-  if (!content && !file) {
-    return fail(i18n.t("Ecrivez un texte ou deposez une image."));
+  if (!content && !mediaPath && !youtubeUrl) {
+    return fail(i18n.t("Ecrivez un texte ou deposez un media."));
   }
   if (content.length > MAX_POST_CONTENT) {
     return fail(
@@ -126,45 +170,44 @@ export async function publishFeedPost(form: FormData): Promise<ActionResult> {
   }
 
   let mediaUrl: string | null = null;
+  let mediaKind: "photo" | "video" | "aucun" | "lien" = "aucun";
 
-  if (file) {
-    // ⚠️ Le type est verifie ICI et pas seulement par l'`accept` de l'input :
-    // `accept` est une commodite de selecteur, pas un controle. On depose
-    // dans un bucket que toute l'application lit.
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      return fail(i18n.t("Format d'image non accepte : JPEG, PNG, WebP ou GIF."));
+  // ⚠️⚠️ **LE LIEN YOUTUBE EST EXCLUSIF DU FICHIER** : `posts.media_url` est
+  // UNE colonne. Accepter les deux stockerait silencieusement le dernier
+  // ecrit, et l'administration croirait avoir publie l'autre.
+  if (youtubeUrl && mediaPath) {
+    return fail(i18n.t("Choisissez un fichier OU un lien YouTube, pas les deux."));
+  }
+
+  if (youtubeUrl) {
+    // ⚠️ On valide ICI, pas seulement dans le formulaire : une URL non
+    // reconnue serait stockee telle quelle, et l'application — qui relit
+    // l'identifiant avec la MEME expression — n'afficherait aucune tuile.
+    const videoId = extractYouTubeId(youtubeUrl);
+    if (!videoId) {
+      return fail(i18n.t("Ce lien YouTube n'est pas reconnu."));
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      return fail(i18n.t("Image trop lourde : {0} Mo au maximum.", { "0": MAX_IMAGE_MB }));
+    // ⚠️ Forme canonique : l'URL collee peut porter une playlist, un
+    // horodatage ou des parametres de suivi.
+    mediaUrl = canonicalYouTubeUrl(videoId);
+    mediaKind = "lien";
+  } else if (mediaPath) {
+    const checked = validateMediaPath(mediaPath, session.userId);
+    if (!checked.ok) {
+      return fail(i18n.t("Ce media n'a pas pu etre rattache a cette publication."));
     }
-
-    // ⚠️ Le chemin DOIT commencer par l'identifiant de l'auteur : c'est ce
-    // qu'exige `post_media_owner_write`. Un chemin libre echoue en 42501 sans
-    // que rien n'indique pourquoi.
-    //
-    // ⚠️ Et le nom d'origine n'est PAS repris : il peut porter des accents,
-    // des espaces et des parentheses, et c'est exactement ce qui a rendu la
-    // purge des medias du fil si penible cote mobile (le nom stocke est
-    // encode dans l'URL, decode dans `storage.objects`). Un horodatage et une
-    // extension suffisent.
-    const extension = EXTENSION_BY_TYPE[file.type] ?? "jpg";
-    const target = `${session.userId}/${Date.now()}.${extension}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from(POST_BUCKET)
-      .upload(target, file, { contentType: file.type, upsert: false });
-
-    if (uploadError) {
-      return fail(makeErrors(i18n.locale).describeError(uploadError));
-    }
-
-    mediaUrl = publicStorageUrl(POST_BUCKET, target);
+    mediaKind = checked.kind;
+    mediaUrl = publicStorageUrl(POST_BUCKET, mediaPath);
   }
 
   const { error } = await supabase.from("posts").insert({
     author_id: session.userId,
     content: content || null,
-    media_type: mediaUrl ? "photo" : "aucun",
+    // ⚠️ `media_type` DOIT suivre le fichier : l'application aiguille
+    // dessus (`post.media_type === "video"` monte la tuile de lecture,
+    // `=== "photo"` le cadre 4:3). Poser « photo » sur une video afficherait
+    // une image cassee, sans erreur.
+    media_type: mediaKind,
     media_url: mediaUrl,
     // ⚠️ SANS CETTE LIGNE, LA PUBLICATION N'EST VISIBLE DE PERSONNE. Voir
     // l'en-tete du fichier : le defaut de la colonne est `en_attente`.
@@ -240,9 +283,15 @@ export async function updateFeedPost(
   const supabase = await createClient();
 
   const content = String(form.get("content") ?? "").trim();
-  const photo = form.get("photo");
-  const file = photo instanceof File && photo.size > 0 ? photo : null;
+  const mediaPath = String(form.get("mediaPath") ?? "").trim();
+  const youtubeUrl = String(form.get("youtubeUrl") ?? "").trim();
   const removePhoto = form.get("removePhoto") === "1";
+
+  // ⚠️ Même exclusivité qu'à la publication : `posts.media_url` est UNE
+  // colonne, accepter les deux garderait silencieusement le dernier écrit.
+  if (youtubeUrl && mediaPath) {
+    return fail(i18n.t("Choisissez un fichier OU un lien YouTube, pas les deux."));
+  }
 
   if (content.length > MAX_POST_CONTENT) {
     return fail(
@@ -264,27 +313,35 @@ export async function updateFeedPost(
   }
 
   const keepsMedia = !removePhoto && !!(current.media_url as string | null);
-  if (!content && !file && !keepsMedia) {
-    return fail(i18n.t("Ecrivez un texte ou deposez une image."));
+  if (!content && !mediaPath && !youtubeUrl && !keepsMedia) {
+    return fail(i18n.t("Ecrivez un texte ou deposez un media."));
   }
 
   const patch: Record<string, unknown> = { content: content || null };
 
-  if (file) {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      return fail(i18n.t("Format d'image non accepte : JPEG, PNG, WebP ou GIF."));
+  if (youtubeUrl) {
+    // ⚠️ Validé ICI aussi, pas seulement dans le formulaire : une URL non
+    // reconnue serait stockée telle quelle, et l'application — qui relit
+    // l'identifiant avec la MÊME expression — n'afficherait aucune tuile.
+    const videoId = extractYouTubeId(youtubeUrl);
+    if (!videoId) {
+      return fail(i18n.t("Ce lien YouTube n'est pas reconnu."));
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      return fail(i18n.t("Image trop lourde : {0} Mo au maximum.", { "0": MAX_IMAGE_MB }));
+    patch.media_url = canonicalYouTubeUrl(videoId);
+    // ⚠️ `"lien"` et jamais `"video"` : un client publié avant `0147` ne
+    // connaît pas cette valeur et n'affiche alors AUCUN média — dégradé,
+    // pas cassé. Rangé en `"video"`, il monterait une tuile sur une page web.
+    patch.media_type = "lien";
+  } else if (mediaPath) {
+    const checked = validateMediaPath(mediaPath, session.userId);
+    if (!checked.ok) {
+      return fail(i18n.t("Ce media n'a pas pu etre rattache a cette publication."));
     }
-    const extension = EXTENSION_BY_TYPE[file.type] ?? "jpg";
-    const target = `${session.userId}/${Date.now()}.${extension}`;
-    const { error: uploadError } = await supabase.storage
-      .from(POST_BUCKET)
-      .upload(target, file, { contentType: file.type, upsert: false });
-    if (uploadError) return fail(makeErrors(i18n.locale).describeError(uploadError));
-    patch.media_url = publicStorageUrl(POST_BUCKET, target);
-    patch.media_type = "photo";
+    patch.media_url = publicStorageUrl(POST_BUCKET, mediaPath);
+    // ⚠️ Remplacer une photo par une video DOIT changer `media_type` : laisse
+    // a « photo », l'application monterait le cadre 4:3 sur un fichier video
+    // et n'afficherait rien.
+    patch.media_type = checked.kind;
   } else if (removePhoto) {
     patch.media_url = null;
     patch.media_type = "aucun";

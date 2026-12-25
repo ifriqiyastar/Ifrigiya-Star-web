@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ImageIcon, NewspaperIcon, Trash2Icon } from "lucide-react";
+import { ImageIcon, NewspaperIcon, Trash2Icon, VideoIcon } from "lucide-react";
 
 import { ActionButton } from "@/components/admin/action-button";
 import { EmptyState } from "@/components/admin/empty-state";
@@ -111,7 +111,7 @@ async function MyPublications({ page }: { page: number }) {
       <PanelHeader
         icon={NewspaperIcon}
         title={i18n.t("Mes publications")}
-        description={i18n.t("Les vingt dernieres publications mises en ligne depuis ce compte.")}
+        description={i18n.t("Toutes les publications mises en ligne depuis ce compte, de la plus recente a la plus ancienne.")}
       />
       {!rows.length ? (
         <EmptyState
@@ -127,7 +127,12 @@ async function MyPublications({ page }: { page: number }) {
             return (
               <li key={row.id as string} className="flex items-start gap-2 p-4">
                 <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-                  {preview ? (
+                  {/* ⚠️ Pas de `<img>` sur une video : elle n'afficherait rien,
+                      et la ligne laisserait croire a un media perdu. On pose
+                      l'icone de lecture, comme le fil pose son disque. */}
+                  {row.media_type === "video" || row.media_type === "lien" ? (
+                    <VideoIcon className="size-4 text-muted-foreground" />
+                  ) : preview ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={preview} alt="" className="size-full object-cover" />
                   ) : (
@@ -136,7 +141,10 @@ async function MyPublications({ page }: { page: number }) {
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="line-clamp-3 text-sm text-foreground">
-                    {(row.content as string | null)?.trim() || i18n.t("(photo seule)")}
+                    {(row.content as string | null)?.trim() ||
+                      (row.media_type === "video" || row.media_type === "lien"
+                        ? i18n.t("(video seule)")
+                        : i18n.t("(photo seule)"))}
                   </p>
                   <p className="text-[0.6875rem] text-muted-foreground">
                     {new Date(row.created_at as string).toLocaleString(i18n.locale)}
@@ -150,13 +158,23 @@ async function MyPublications({ page }: { page: number }) {
                       : null}
                   </p>
                 </div>
-                {/* ⚠️ L'ordre est VOIR, MODIFIER, RETIRER — du geste sans
-                    consequence au geste irreversible. Trois icones de meme
-                    taille cote a cote : les ranger autrement place la
-                    corbeille sous le pouce qui visait l'oeil. */}
+                {/* ⚠️⚠️ **LES TROIS GESTES DANS UN SEUL CONTENEUR**, et ce
+                    n'est pas cosmetique : poses en freres directs du `<li>`,
+                    ils etaient trois elements flex independants et se
+                    repartissaient sur plusieurs lignes des que la colonne de
+                    texte prenait de la place. Groupes, ils tiennent ensemble.
+                    `shrink-0` les empeche d'etre compresses par le texte,
+                    `items-center` les aligne entre eux plutot que sur le haut
+                    de la vignette.
+
+                    ⚠️ L'ordre est VOIR, MODIFIER, RETIRER — du geste sans
+                    consequence au geste irreversible. Les ranger autrement
+                    place la corbeille sous le doigt qui visait l'oeil. */}
+                <div className="flex shrink-0 items-center gap-1">
                 <FeedPostPreviewDialog
                   content={(row.content as string | null) ?? null}
                   previewUrl={preview}
+                  mediaType={row.media_type as string | null}
                   createdAtLabel={new Date(row.created_at as string).toLocaleString(i18n.locale)}
                   notVisibleLabel={
                     row.moderation_status !== "approuve"
@@ -170,6 +188,7 @@ async function MyPublications({ page }: { page: number }) {
                   postId={row.id as string}
                   initialContent={(row.content as string | null) ?? ""}
                   currentPreviewUrl={preview}
+                  currentMediaType={row.media_type as string | null}
                 />
                 <ActionButton
                   action={retractFeedPost.bind(null, row.id as string)}
@@ -183,6 +202,7 @@ async function MyPublications({ page }: { page: number }) {
                 >
                   <Trash2Icon className="size-4" />
                 </ActionButton>
+                </div>
               </li>
             );
           })}

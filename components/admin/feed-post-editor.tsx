@@ -6,6 +6,9 @@ import { ImagePlusIcon, Loader2Icon, PencilIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { ImageCropper, type CropHandle } from "@/components/admin/image-cropper";
+import { UploadBar } from "@/components/admin/upload-bar";
+import { uploadMedia } from "@/lib/upload-media";
+import { extractYouTubeId, youTubeThumbnail } from "@/lib/youtube";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,11 +50,14 @@ export function FeedPostEditor({
   postId,
   initialContent,
   currentPreviewUrl,
+  currentMediaType,
 }: {
   postId: string;
   initialContent: string;
-  /** Vignette signee de l'image EN LIGNE, ou null si la publication est un texte seul. */
+  /** Vignette signee du media EN LIGNE, ou null si la publication est un texte seul. */
   currentPreviewUrl: string | null;
+  /** `posts.media_type` du media en ligne : une video ne se montre pas dans une `<img>`. */
+  currentMediaType?: string | null;
 }) {
   const i18n = useAdminTranslations();
   const { dict } = useAdminI18n();
@@ -66,8 +72,25 @@ export function FeedPostEditor({
   const [pending, setPending] = React.useState(false);
   const [refreshing, startRefresh] = React.useTransition();
   const cropRef = React.useRef<CropHandle>(null);
+  const [progress, setProgress] = React.useState<number | null>(null);
+  /**
+   * Le lien YouTube, **exclusif du fichier** (`posts.media_url` est UNE
+   * colonne).
+   *
+   * ⚠️ Initialisé depuis la publication EN LIGNE quand c'en est déjà une :
+   * ouvrir « Modifier » sur une publication YouTube et trouver le champ vide
+   * laisserait croire que le lien a été perdu, et l'enregistrer en l'état
+   * l'aurait effectivement effacé.
+   */
+  const [youtubeUrl, setYoutubeUrl] = React.useState(
+    currentMediaType === "lien" ? (currentPreviewUrl ?? "") : "",
+  );
+  const youtubeId = youtubeUrl.trim() ? extractYouTubeId(youtubeUrl) : null;
   /** Un GIF ne se recadre pas au `canvas` — voir `ImageCropper`. */
   const animated = file?.type === "image/gif";
+  /** Une video non plus, et le fil l'affiche en 16:9, pas en 4:3. */
+  const isVideo = file?.type.startsWith("video/") ?? false;
+  const skipCrop = animated || isVideo;
   const busy = pending || refreshing;
 
   /** Ce qui s'affiche : la nouvelle image si on en a choisi une, sinon celle en ligne. */
@@ -86,8 +109,9 @@ export function FeedPostEditor({
   const reset = React.useCallback(() => {
     setContent(initialContent);
     setRemovePhoto(false);
+    setYoutubeUrl(currentMediaType === "lien" ? (currentPreviewUrl ?? "") : "");
     replaceLocal(null);
-  }, [initialContent]);
+  }, [initialContent, currentMediaType, currentPreviewUrl]);
 
   React.useEffect(() => {
     return () => {
@@ -104,6 +128,7 @@ export function FeedPostEditor({
     event.target.value = "";
     if (!next) return;
     setRemovePhoto(false);
+    setYoutubeUrl("");
     replaceLocal(next);
   }
 
@@ -112,14 +137,26 @@ export function FeedPostEditor({
     if (busy) return;
     setPending(true);
     try {
-      const form = new FormData();
-      form.set("content", content);
       // ⚠️ Le fichier RECADRE, jamais l'original — sinon le recadreur ne
       // serait qu'une decoration et l'application recouperait au centre.
-      const cropped = file && !animated ? await cropRef.current?.getCroppedFile() : null;
+      const cropped = file && !skipCrop ? await cropRef.current?.getCroppedFile() : null;
       const outgoing = cropped ?? file;
-      if (outgoing) form.set("photo", outgoing);
-      if (removePhoto && !outgoing) form.set("removePhoto", "1");
+
+      let mediaPath = "";
+      if (outgoing) {
+        const uploaded = await uploadMedia(outgoing, setProgress);
+        if (!uploaded.ok) {
+          toast.error(uploaded.message);
+          return;
+        }
+        mediaPath = uploaded.path;
+      }
+
+      const form = new FormData();
+      form.set("content", content);
+      if (mediaPath) form.set("mediaPath", mediaPath);
+      if (!mediaPath && youtubeUrl.trim()) form.set("youtubeUrl", youtubeUrl.trim());
+      if (removePhoto && !mediaPath && !youtubeUrl.trim()) form.set("removePhoto", "1");
       const result = await updateFeedPost(postId, form);
       if (result.ok) {
         toast.success(result.message);
@@ -136,6 +173,7 @@ export function FeedPostEditor({
       toast.error(dict.common.actionFailed);
     } finally {
       setPending(false);
+      setProgress(null);
     }
   }
 
@@ -168,25 +206,52 @@ export function FeedPostEditor({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>{i18n.t("1. L'image")}</Label>
+              <div className="flex items-baseline gap-2">
+                <Label>{i18n.t("Media")}</Label>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground">
+                  {i18n.t("facultatif")}
+                </span>
+              </div>
               {/* ⚠️ On recadre seulement une image NOUVELLE. Celle deja en
                   ligne est deja coupee au 4:3 (elle est passee par ici), la
                   recadrer une seconde fois la degraderait pour rien — on la
                   montre telle quelle, dans le cadre du fil. */}
-              {file && !animated ? (
+              {file && isVideo ? (
+                <video
+                  src={localPreview ?? undefined}
+                  controls
+                  playsInline
+                  className="block aspect-video w-full max-w-xs rounded-lg border bg-black object-cover"
+                />
+              ) : file && !animated ? (
                 <ImageCropper
                   key={`${file.name}-${file.size}-${file.lastModified}`}
                   ref={cropRef}
                   file={file}
                   disabled={busy}
                 />
+              ) : shownPreview && !file && currentMediaType === "video" ? (
+                /* ⚠️ Le media EN LIGNE est une video : une `<img>` n'afficherait
+                   rien du tout, et l'ecran laisserait croire a un media perdu. */
+                <video
+                  src={shownPreview}
+                  controls
+                  playsInline
+                  className="block aspect-video w-full max-w-xs rounded-lg border bg-black object-cover"
+                />
+              ) : !file && currentMediaType === "lien" ? (
+                /* ⚠️ Le média EN LIGNE est un lien YouTube : ce n'est pas un
+                   fichier, donc ni `<img>` ni `<video>` ne l'afficheraient.
+                   La vignette vient de YouTube, et le champ ci-dessous porte
+                   déjà l'URL — on ne montre donc rien de plus ici. */
+                null
               ) : shownPreview ? (
                 <div className="relative w-full max-w-xs overflow-hidden rounded-lg border">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={shownPreview} alt="" className="block aspect-[4/3] w-full object-cover" />
                 </div>
               ) : null}
-              {shownPreview || file ? (
+              {(shownPreview || file) && currentMediaType !== "lien" ? (
                 <Button
                   type="button"
                   variant="destructive"
@@ -201,26 +266,72 @@ export function FeedPostEditor({
                   {i18n.t("Retirer")}
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => inputRef.current?.click()}
-              >
-                <ImagePlusIcon />
-                {shownPreview ? i18n.t("Remplacer l'image") : i18n.t("Deposer une image")}
-              </Button>
+              {/* ⚠️⚠️ **LE LIEN YOUTUBE MANQUAIT ICI** (ajouté le 2026-12-25) :
+                  on pouvait publier une vidéo YouTube mais pas la corriger,
+                  ni en changer, ni même VOIR son adresse — la modification
+                  d'une telle publication l'aurait silencieusement privée de
+                  son média. Il ne s'affiche que si aucun FICHIER n'est
+                  choisi : les deux remplissent la même colonne. */}
+              {!file ? (
+                <div className="space-y-2">
+                  <Label htmlFor={`feed-edit-yt-${postId}`}>{i18n.t("Lien YouTube")}</Label>
+                  <input
+                    id={`feed-edit-yt-${postId}`}
+                    type="url"
+                    inputMode="url"
+                    value={youtubeUrl}
+                    onChange={(event) => setYoutubeUrl(event.target.value)}
+                    disabled={busy}
+                    placeholder={i18n.t("Coller un lien YouTube")}
+                    className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  {youtubeUrl.trim() && youtubeId ? (
+                    <div className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={youTubeThumbnail(youtubeId)}
+                        alt=""
+                        className="aspect-video w-20 rounded border object-cover"
+                      />
+                      <span className="text-[0.6875rem] text-muted-foreground">
+                        {i18n.t("Lien YouTube reconnu.")}
+                      </span>
+                    </div>
+                  ) : youtubeUrl.trim() ? (
+                    <p className="text-[0.6875rem] text-destructive">
+                      {i18n.t("Lien non reconnu : collez l'adresse complete d'une video YouTube.")}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* ⚠️ L'UN OU L'AUTRE : pendant le depot, la barre prend la
+                  place du bouton. Ajoutee ailleurs, elle decalait le contenu
+                  de la modale a chaque envoi. */}
+              {progress !== null ? (
+                <UploadBar percent={progress} />
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  <ImagePlusIcon />
+                  {shownPreview ? i18n.t("Remplacer le media") : i18n.t("Deposer une image ou une video")}
+                </Button>
+              )}
               <input
                 ref={inputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
+                accept="image/png,image/jpeg,image/webp,image/gif,video/mp4"
                 onChange={pickFile}
                 className="hidden"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor={`feed-edit-${postId}`}>{i18n.t("2. Le texte")}</Label>
+              <Label htmlFor={`feed-edit-${postId}`}>{i18n.t("Texte")}</Label>
               <textarea
                 id={`feed-edit-${postId}`}
                 value={content}
@@ -231,7 +342,7 @@ export function FeedPostEditor({
                 className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
               <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
-                {i18n.t("Pas de telephone, d'e-mail ni de reseau social dans le texte : la base les refuse, pour tout le monde.")}
+                {i18n.t("Pas de telephone, d'e-mail ni de reseau social : la base les refuse.")}
               </p>
             </div>
           </div>
