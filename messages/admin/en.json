@@ -386,7 +386,23 @@
     "currencyApply": "Show amounts in this currency",
     "currencyNone": "Each currency on its own line (no conversion)",
     "currencyUncovered": "The provider does not quote {list}: those amounts are neither converted nor counted. Enter their rate here to include them.",
-    "currencyAutoHint": "Rates are fetched automatically as screens are viewed, once an hour. Nothing to click; if the provider is unreachable the last known rates are used, with their date."
+    "currencyAutoHint": "Rates are fetched automatically as screens are viewed, once an hour. Nothing to click; if the provider is unreachable the last known rates are used, with their date.",
+    "releasePanel": "Mobile app version",
+    "releasePanelDesc": "What the app shows someone running an older version.",
+    "releaseUnavailable": "Setting unavailable: the mobile migration 0149_app_release_gate.sql has not been applied. No update prompt is shown in the app.",
+    "releaseLatest": "Latest published version",
+    "releaseLatestHint": "Below this, the app offers the update and “Later” dismisses the card. Enter the number actually available on the store.",
+    "releaseMinimum": "Minimum required version",
+    "releaseMinimumHint": "Below this, the app becomes unusable: a card with no way out and a single button leading to the store. Reserve it for a broken or dangerous release.",
+    "releaseStoreUrl": "Store page URL (optional)",
+    "releaseStoreUrlHint": "Leave empty to let the app use its built-in URL. Only needed to point at a test listing.",
+    "releaseNotes": "What's new (optional)",
+    "releaseNotesHint": "Shown under the card's text, and only when the update is not blocking. 500 characters maximum.",
+    "releaseSave": "Save",
+    "releaseUpdatedAt": "Changed on {date}",
+    "releaseNote": "Raising the minimum version locks out every install below it, and the move cannot be undone from a phone: the installed binary reads the database and obeys. Requiring a number the store does not serve yet would lock out even those who just updated — the database refuses that case, but it cannot know what the store actually serves. Check the listing before saving.",
+    "releaseAndroid": "Android — Google Play",
+    "releaseIos": "iOS — App Store"
   },
   "users": {
     "metaTitle": "Users",
@@ -2412,7 +2428,16 @@
     "Carte en plein ecran": "Full-screen map",
     "Quitter le plein ecran": "Exit full screen",
     "Telecharger": "Download",
-    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day created as a draft. The organiser has been notified."
+    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day created as a draft. The organiser has been notified.",
+    "Systeme inconnu : attendu « android » ou « ios ».": "Unknown platform: expected “android” or “ios”.",
+    "Numero de version invalide : des chiffres separes par des points, par exemple 1.0.3.": "Invalid version number: digits separated by dots, for example 1.0.3.",
+    "Le palier bloquant ({minimum}) depasse la derniere version publiee ({latest}) : plus personne ne pourrait utiliser l'application. Rien n'a ete enregistre.": "The blocking threshold ({minimum}) is above the latest published version ({latest}): nobody could use the app any more. Nothing was saved.",
+    "L'adresse de la boutique doit commencer par http:// ou https://.": "The store URL must start with http:// or https://.",
+    "Les nouveautes sont limitees a 500 caracteres.": "What's new is limited to 500 characters.",
+    "Reglage indisponible : appliquez la migration mobile 0149_app_release_gate.sql. Sans elle, aucune carte de mise a jour ne s'affiche dans l'application.": "Setting unavailable: apply the mobile migration 0149_app_release_gate.sql. Without it, no update prompt is shown in the app.",
+    "Le palier bloquant depasse la derniere version publiee : la base a refuse l'enregistrement.": "The blocking threshold is above the latest published version: the database refused the change.",
+    "Enregistre : les versions anterieures a {minimum} ne peuvent plus utiliser l'application.": "Saved: versions older than {minimum} can no longer use the app.",
+    "Enregistre : on previent en dessous de {latest}, et on bloque en dessous de {minimum}.": "Saved: a prompt below {latest}, a hard block below {minimum}."
   },
   "validations": {
     "metaTitle": "Validations",

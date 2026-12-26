@@ -285,6 +285,25 @@ everywhere.
   for `setDocumentStatus()` and `professional_profiles.documents_verified`
   (mobile `0137`) — and that badge is the only signal a player gets about the
   recruiter contacting them, shown in the conversation header.
+- ⚠️⚠️ **THE MOBILE UPDATE GATE IS THE HEAVIEST SETTING IN THIS BACK-OFFICE**
+  (mobile `0149`, *Parametres* → "Version de l'application mobile"). Two
+  thresholds per platform in `public.app_releases`: `latest_version` makes the
+  app *offer* an update ("Plus tard" dismisses it), `minimum_version` makes the
+  app **unusable** below it — a card with no way out. **Raising it cannot be
+  undone from a phone**: the installed binary reads the database and obeys, so
+  requiring a number the store does not serve locks out *everyone*, including
+  whoever just made the mistake. The constraint
+  `chk_app_release_minimum_le_latest` refuses `minimum > latest` even for a
+  direct write or `service_role`, and `setAppRelease()` names the refusal
+  before the database has to. ⚠️ Versions are compared **numerically**
+  (`"1.10.0" < "1.9.0"` is true as text — the bug only shows up at the tenth
+  release), and the row is written through `admin_set_app_release()`, never by
+  an upsert: `0149` has **no write policy at all**, and the RPC is what stamps
+  `updated_by` — the only thing separating a decision from an accident.
+  ⚠️ One form **per platform**: an Apple review takes days, Google rolls out in
+  stages, and a single setting would lock out the whole iPhone estate the day
+  Android gets ahead. Seeded values are inert, so nothing shows until someone
+  raises a threshold. `tests/app-release-gate.test.cjs`.
 - **Content moderation uses flags, not DELETE** (`is_hidden`, `is_deleted`),
   both reversible and both still visible to admins. Player videos and photos
   *are* really deleted — row plus storage object.

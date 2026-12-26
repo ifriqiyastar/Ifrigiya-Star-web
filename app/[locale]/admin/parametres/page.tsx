@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CoinsIcon, LanguagesIcon } from "lucide-react";
+import { CoinsIcon, LanguagesIcon, SmartphoneIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/admin/page-header";
 import { Panel, PanelHeader } from "@/components/admin/panel";
@@ -9,8 +9,10 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Label } from "@/components/ui/label";
 import { ServerForm } from "@/components/admin/server-form";
+import { setAppRelease } from "@/lib/actions/app-releases";
 import { setCurrencyConversion, setDisplayCurrency } from "@/lib/actions/platform-settings";
 import { COMMON_CURRENCIES, formatRates } from "@/lib/currency-conversion";
+import { fetchAppReleases } from "@/lib/queries/app-releases";
 import {
   fetchCollectedCurrencies,
   fetchCurrencyConversion,
@@ -41,11 +43,12 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ParametresPage() {
   await requireAdmin();
-  const [dict, conversion, locale, collected] = await Promise.all([
+  const [dict, conversion, locale, collected, releases] = await Promise.all([
     getAdminDict(),
     fetchCurrencyConversion(),
     getAdminLocale(),
     fetchCollectedCurrencies(),
+    fetchAppReleases(),
   ]);
   const { formatDateTime } = makeFormat(locale);
 
@@ -206,10 +209,120 @@ export default async function ParametresPage() {
         </Panel>
       </div>
 
+      {/*
+        LES DEUX PALIERS DE MISE A JOUR DE L'APPLICATION MOBILE (migration
+        mobile `0149`).
+
+        ⚠️⚠️ C'EST LE GESTE LE PLUS LOURD DE TOUT LE BACK-OFFICE, et la seule
+        raison pour laquelle il tient dans un formulaire aussi court : relever
+        la version minimale rend l'application INUTILISABLE pour tout le parc
+        qui est en dessous, et rien dans l'application ne permet d'en sortir —
+        le binaire installe lit la base et obeit. D'ou la note en bas de page,
+        qui n'est pas decorative, et le refus nomme du Server Action quand le
+        palier bloquant depasse la derniere version publiee.
+
+        ⚠️ UN FORMULAIRE PAR SYSTEME, et ce n'est pas de la symetrie : les deux
+        boutiques ne publient pas en meme temps — une revue Apple prend des
+        jours, Google deploie par paliers. Un reglage unique ferait exiger pour
+        iOS une version qu'Apple n'a pas encore approuvee, c'est-a-dire mettre
+        dehors tout le parc iPhone d'un seul geste.
+      */}
+      <Panel>
+        <PanelHeader title={d.releasePanel} description={d.releasePanelDesc} />
+
+        {/* ⚠️ Pas de formulaire si la migration n'est pas posee : un champ
+            dont l'enregistrement echouerait ferait croire a un reglage qui
+            n'existe nulle part. On dit l'etat, et ce qu'il faut faire. */}
+        {!releases.available ? (
+          <p className="p-5 text-sm text-warning">{d.releaseUnavailable}</p>
+        ) : (
+          <div className="grid gap-0 md:grid-cols-2">
+            {releases.rows.map((release, index) => (
+              <ServerForm
+                key={release.platform}
+                action={setAppRelease}
+                className={`space-y-4 border-t border-border/70 p-5 ${
+                  index > 0 ? "md:border-l" : ""
+                }`}
+                submitLabel={d.releaseSave}
+              >
+                <input type="hidden" name="platform" value={release.platform} />
+
+                <p className="text-sm font-medium">
+                  {release.platform === "android" ? d.releaseAndroid : d.releaseIos}
+                </p>
+
+                {/* ⚠️ LA DERNIERE VERSION D'ABORD, LE PALIER BLOQUANT ENSUITE.
+                    L'ordre de lecture est l'ordre des gestes : on annonce une
+                    version nouvelle bien plus souvent qu'on n'en met une
+                    dehors, et le champ le plus dangereux ne doit pas etre le
+                    premier sous le curseur. */}
+                <div className="space-y-1.5">
+                  <Label htmlFor={`latest_${release.platform}`}>{d.releaseLatest}</Label>
+                  <Input
+                    id={`latest_${release.platform}`}
+                    name="latest_version"
+                    defaultValue={release.latest}
+                    placeholder="1.0.3"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                  <p className="text-[0.6875rem] text-muted-foreground">{d.releaseLatestHint}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor={`minimum_${release.platform}`}>{d.releaseMinimum}</Label>
+                  <Input
+                    id={`minimum_${release.platform}`}
+                    name="minimum_version"
+                    defaultValue={release.minimum}
+                    placeholder="1.0.0"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                  <p className="text-[0.6875rem] text-warning">{d.releaseMinimumHint}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor={`notes_${release.platform}`}>{d.releaseNotes}</Label>
+                  <Input
+                    id={`notes_${release.platform}`}
+                    name="release_notes"
+                    defaultValue={release.notes ?? ""}
+                    maxLength={500}
+                    autoComplete="off"
+                  />
+                  <p className="text-[0.6875rem] text-muted-foreground">{d.releaseNotesHint}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor={`store_${release.platform}`}>{d.releaseStoreUrl}</Label>
+                  <Input
+                    id={`store_${release.platform}`}
+                    name="store_url"
+                    defaultValue={release.storeUrl ?? ""}
+                    type="url"
+                    autoComplete="off"
+                  />
+                  <p className="text-[0.6875rem] text-muted-foreground">{d.releaseStoreUrlHint}</p>
+                </div>
+
+                {release.updatedAt ? (
+                  <p className="text-[0.6875rem] text-muted-foreground">
+                    {fill(d.releaseUpdatedAt, { date: formatDateTime(release.updatedAt) })}
+                  </p>
+                ) : null}
+              </ServerForm>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       <NoteCards
         notes={[
           { icon: LanguagesIcon, title: dict.language.label, body: d.scopeNote },
           { icon: CoinsIcon, title: d.currencyPanel, body: d.currencyNote },
+          { icon: SmartphoneIcon, title: d.releasePanel, body: d.releaseNote },
         ]}
       />
     </div>

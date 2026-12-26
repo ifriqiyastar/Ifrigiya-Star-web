@@ -386,7 +386,23 @@
     "currencyApply": "Afficher dans cette devise",
     "currencyNone": "Chaque devise sur sa ligne (aucune conversion)",
     "currencyUncovered": "Le fournisseur ne cote pas {list} : ces montants ne sont pas convertis ni comptes. Saisissez leur taux ici pour les inclure.",
-    "currencyAutoHint": "Les taux sont releves automatiquement au fil des consultations, une fois par heure. Aucun geste n'est demande ; si le fournisseur est injoignable, les derniers taux connus servent, avec leur date."
+    "currencyAutoHint": "Les taux sont releves automatiquement au fil des consultations, une fois par heure. Aucun geste n'est demande ; si le fournisseur est injoignable, les derniers taux connus servent, avec leur date.",
+    "releasePanel": "Version de l'application mobile",
+    "releasePanelDesc": "Ce que l'application affiche a quelqu'un dont la version est anterieure.",
+    "releaseUnavailable": "Reglage indisponible : la migration mobile 0149_app_release_gate.sql n'est pas appliquee. Aucune carte de mise a jour ne s'affiche dans l'application.",
+    "releaseLatest": "Derniere version publiee",
+    "releaseLatestHint": "En dessous, l'application propose la mise a jour et « Plus tard » referme la carte. Indiquez le numero reellement disponible sur la boutique.",
+    "releaseMinimum": "Version minimale exigee",
+    "releaseMinimumHint": "En dessous, l'application devient inutilisable : une carte sans sortie, un seul bouton, qui mene a la boutique. A reserver a une version cassee ou dangereuse.",
+    "releaseStoreUrl": "Adresse de la fiche (facultatif)",
+    "releaseStoreUrlHint": "Laissez vide pour que l'application utilise son adresse integree. Ne sert qu'a pointer une fiche de test.",
+    "releaseNotes": "Nouveautes (facultatif)",
+    "releaseNotesHint": "Affiche sous le texte de la carte, et seulement quand la mise a jour n'est pas bloquante. 500 caracteres au plus.",
+    "releaseSave": "Enregistrer",
+    "releaseUpdatedAt": "Modifie le {date}",
+    "releaseNote": "Relever la version minimale ferme l'application a tout le parc qui est en dessous, et le geste ne se rattrape pas depuis un telephone : le binaire installe lit la base et obeit. Exiger un numero que la boutique ne sert pas encore mettrait dehors jusqu'a ceux qui viennent de se mettre a jour — la base refuse ce cas, mais elle ne peut pas deviner ce que la boutique sert vraiment. Verifiez la fiche avant d'enregistrer.",
+    "releaseAndroid": "Android — Google Play",
+    "releaseIos": "iOS — App Store"
   },
   "users": {
     "metaTitle": "Utilisateurs",
@@ -2412,7 +2428,16 @@
     "Carte en plein ecran": "Carte en plein ecran",
     "Quitter le plein ecran": "Quitter le plein ecran",
     "Telecharger": "Telecharger",
-    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day cree en brouillon. L'organisateur en a ete informe."
+    "Scout Day cree en brouillon. L'organisateur en a ete informe.": "Scout Day cree en brouillon. L'organisateur en a ete informe.",
+    "Systeme inconnu : attendu « android » ou « ios ».": "Systeme inconnu : attendu « android » ou « ios ».",
+    "Numero de version invalide : des chiffres separes par des points, par exemple 1.0.3.": "Numero de version invalide : des chiffres separes par des points, par exemple 1.0.3.",
+    "Le palier bloquant ({minimum}) depasse la derniere version publiee ({latest}) : plus personne ne pourrait utiliser l'application. Rien n'a ete enregistre.": "Le palier bloquant ({minimum}) depasse la derniere version publiee ({latest}) : plus personne ne pourrait utiliser l'application. Rien n'a ete enregistre.",
+    "L'adresse de la boutique doit commencer par http:// ou https://.": "L'adresse de la boutique doit commencer par http:// ou https://.",
+    "Les nouveautes sont limitees a 500 caracteres.": "Les nouveautes sont limitees a 500 caracteres.",
+    "Reglage indisponible : appliquez la migration mobile 0149_app_release_gate.sql. Sans elle, aucune carte de mise a jour ne s'affiche dans l'application.": "Reglage indisponible : appliquez la migration mobile 0149_app_release_gate.sql. Sans elle, aucune carte de mise a jour ne s'affiche dans l'application.",
+    "Le palier bloquant depasse la derniere version publiee : la base a refuse l'enregistrement.": "Le palier bloquant depasse la derniere version publiee : la base a refuse l'enregistrement.",
+    "Enregistre : les versions anterieures a {minimum} ne peuvent plus utiliser l'application.": "Enregistre : les versions anterieures a {minimum} ne peuvent plus utiliser l'application.",
+    "Enregistre : on previent en dessous de {latest}, et on bloque en dessous de {minimum}.": "Enregistre : on previent en dessous de {latest}, et on bloque en dessous de {minimum}."
   },
   "validations": {
     "metaTitle": "Validations",
